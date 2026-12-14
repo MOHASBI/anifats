@@ -63,6 +63,7 @@ mgu.run({
         let videoIno = null, videoOn = false;
         let controlsUntil = 0;             // the player's controls show until then (a tap shows them again)
         let upNext = null;                 // {at: when the next episode starts, ep}
+        let cc = true;                     // the subtitles shown (the player's CC button)
         // scrolling: per page key, {y (shown), to (wanted), max}
         const scrolls = {};
         // posters: url -> {id (setImage), at (when it came)}; ids are reused, the oldest first
@@ -164,7 +165,7 @@ mgu.run({
             const t = track || audio;
             const title = epTitle(show, e);
             ctl.send({ cmd: 'play', episode: e.id, audio: t, title: title, rect: '1920x1080' });
-            play = { state: 'preparing', pct: 0, title: title, elapsed: 0, total: 0, error: null, buffering: false, audio: t, asked: t, skip: null,
+            play = { state: 'preparing', pct: 0, title: title, elapsed: 0, total: 0, error: null, buffering: false, audio: t, asked: t, skip: null, subs: null, subsLabel: '',
                 show: { id: show.id, title: show.title, poster: show.poster }, ep: e, episodes: show.episodes || [] };
             upNext = null;
             controlsUntil = now() + 5000;
@@ -274,6 +275,11 @@ mgu.run({
                 if (m.state === 'ended' && was !== 'ended' && mode === 'player' && nextEp()) upNext = { at: now() + 8000, ep: nextEp() };
                 if (m.state === 'paused' || m.buffering) controlsUntil = now() + 5000;
                 changed();
+                return;
+            }
+            if (m.ev === 'subs') {
+                // the episode's subtitles: [[from ms, to ms, text]], by start
+                if (play.ep && m.id === play.ep.id && Array.isArray(m.cues)) { play.subs = m.cues; play.subsLabel = m.label || 'Subtitles'; changed(); }
                 return;
             }
             if (m.ev === 'progress') { play.pct = m.pct || 0; dirty = true; return; }   // the download behind the play
@@ -551,6 +557,33 @@ mgu.run({
             cv.noclip();
         }
 
+        // the subtitle lines on at ms (cues may overlap: up to three), oldest first
+        function cuesAt(ms) {
+            const c = play.subs;
+            if (!c || !c.length) return [];
+            let lo = 0, hi = c.length - 1, at = -1;
+            while (lo <= hi) { const mid = (lo + hi) >> 1; if (c[mid][0] <= ms) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+            const on = [];
+            for (let i = at; i >= 0 && i > at - 8 && on.length < 3; i--) if (c[i][1] > ms) on.unshift(c[i]);
+            return on;
+        }
+        // centred over the picture, each line on a dark band; bottom: the lowest line's baseline
+        const SUB = 30;
+        function drawSubs(cv, bottom) {
+            const on = cuesAt(play.elapsed || 0);
+            if (!on.length) return;
+            let lines = [];
+            on.forEach((c) => c[2].split('\n').forEach((l) => { lines = lines.concat(wrap(cv, l, SUB, 1280, 3)); }));
+            lines = lines.slice(-4);
+            const lh = SUB + 12;
+            lines.forEach((l, k) => {
+                const y = bottom - (lines.length - 1 - k) * lh;
+                const w = cv.textWidth(l, SUB, LIT) + 28;
+                cv.roundRect(W / 2 - w / 2, y - SUB + 2, w, lh, 8, '#000000b3');
+                cv.text(l, W / 2, y, SUB, TXT, { literal: true, align: 'center' });
+            });
+        }
+
         function drawPlayer(cv) {
             const showControls = !videoOn || play.state !== 'playing' || play.buffering || now() < controlsUntil || upNext;
             const pw = cv.place ? cv.place.w : W, ph = cv.place ? cv.place.h : H;
@@ -587,6 +620,7 @@ mgu.run({
                     if (play.ep) button(cv, x + 254, 200, 160, 52, 'Again', () => playEpisode(play.ep, play.audio), 'play:again');
                 }
             }
+            if (videoOn && cc && (play.state === 'playing' || play.state === 'paused')) drawSubs(cv, showControls ? H - 140 : H - 30);
             if (!showControls) return;
             // no play under way (an error, the end with nothing after it): Back, and the next episode
             if (play.state === 'error' || play.state === 'idle' || (play.state === 'ended' && !upNext)) {
@@ -625,6 +659,7 @@ mgu.run({
             if (right) cv.text(right, bx + bw, by + 34, 18, DIM, { literal: true, align: 'right' });
             const y = H - 62;
             button(cv, 40, y, 130, 50, 'Back', leavePlayer, 'pl:back');
+            if (play.subs) button(cv, 184, y, 96, 50, 'CC', () => { cc = !cc; controlsUntil = now() + 5000; changed(); }, 'pl:cc', { accent: cc, bold: true, dim: !cc });
             const mid = W / 2;
             button(cv, mid - 220, y, 120, 50, '-10 s', () => seekBy(-10000), 'pl:rw');
             button(cv, mid - 86, y, 172, 50, play.state === 'playing' ? 'Pause' : 'Play', playPause, 'pl:pp', { accent: true, bold: true });

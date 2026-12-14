@@ -6,7 +6,8 @@
 //   fetch.js fetch          one JSON on stdin: {episode, audio, url, dir, maxHeight, title, lease, site}
 //       finds the episode's video (anime.js) or takes url, and pulls it into dir: video.h264 (Annex-B;
 //       .part while running), index.bin (MGYI) and audio.m4a, printing one JSON event a line: source,
-//       plan, progress, video {ms}, audio_head {ms, file}, audio_ready, audio_none, done | error (then
+//       source, subs {label, cues | error | none}, plan, progress, video {ms}, audio_head {ms, file},
+//       audio_ready, audio_none, done | error (then
 //       exit 1). The sound is written as audio.head.m4a (a complete MP4 of what is fetched) once the play
 //       can start on it, then as longer heads (audio.head-2.m4a, ...), and audio.m4a once it is whole. A one-file MP4 (what the anime player
 //       serves) is read in order as it downloads, a few ranges ahead; an HLS playlist segment by segment.
@@ -539,6 +540,13 @@ async function fetchEpisode(q, emit, lookup) {
         throw new Error('The episode could not be found (' + e.message + ')');
     }
     emit({ ev: 'source', audio: found.audio, asked: found.asked, seconds: found.seconds, skip: found.skip, files: found.files.map((f) => f.provider + (f.quality ? ' ' + f.quality : '')) });
+    // the subtitles: a file of their own, fetched beside the video (never holding it up)
+    if (found.subs) {
+        text(found.subs.url, { Referer: found.page || '' }).then((t) => {
+            const cues = anime.parseVtt(t);
+            emit(cues.length ? { ev: 'subs', label: found.subs.label, cues: cues } : { ev: 'subs', label: found.subs.label, error: 'no subtitles in the file' });
+        }, (e) => emit({ ev: 'subs', label: found.subs.label, error: e.message }));
+    } else emit({ ev: 'subs', none: true });
     let last = null;
     for (let i = 0; i < found.files.length; i++) {
         const f = found.files[i];

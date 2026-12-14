@@ -185,8 +185,57 @@ function pickFiles(src, want, maxHeight) {
         asked: want,
         seconds: Number(a.duration) || 0,
         files: files.map((f) => ({ url: f.url, provider: f.provider, quality: f.quality })),
-        skip: a.skip && Array.isArray(a.skip.intro) ? a.skip.intro.slice(0, 2).map(Number) : null
+        skip: a.skip && Array.isArray(a.skip.intro) ? a.skip.intro.slice(0, 2).map(Number) : null,
+        subs: pickSubs(a.subtitles, track)
     };
+}
+
+// The subtitles to show with a track: the player lists a few English files for each ("English", the
+// full text; "English (Forced)", the signs and songs only; "English (CC)", with the sounds). The sub track
+// gets the full text; the dub track the forced one (its speech is English already), none if it has none.
+// -> {label, url} | null
+function pickSubs(list, track) {
+    const subs = (Array.isArray(list) ? list : []).filter((x) => x && typeof x.url === 'string' && /^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(x.url) && x.url.length < 2000)
+        .map((x) => ({ label: String(x.label || 'Subtitles').slice(0, 40), url: x.url }));
+    const forced = (x) => /forced|signs/i.test(x.label), cc = (x) => /\b(cc|sdh)\b/i.test(x.label);
+    const english = (x) => /english|^en\b/i.test(x.label);
+    if (track === 'dub') return subs.filter((x) => forced(x) && english(x))[0] || subs.filter(forced)[0] || null;
+    return subs.filter((x) => english(x) && !forced(x) && !cc(x))[0] || subs.filter((x) => !forced(x) && !cc(x))[0] ||
+        subs.filter((x) => !forced(x))[0] || null;
+}
+
+// Subtitle text the car's fonts can draw: Latin with its accents, quotes, dashes; music notes as "#",
+// anything else left out.
+const DRAWABLE = /[ -~\u00a0-\u017f\u2018-\u201e\u2039\u203a\u2013\u2014\u2026\u2022\u20ac]/;
+function drawable(s) {
+    let out = '';
+    for (const ch of s.replace(/[\u266a\u266b\u266c\u2669]/g, '#').replace(/\t/g, ' ')) if (DRAWABLE.test(ch)) out += ch;
+    return out;
+}
+
+// A WebVTT (or SRT) file -> [[start ms, end ms, text]], by start; the text without its tags, lines
+// joined by "\n". At most 6000 cues, 300 characters each.
+function parseVtt(text) {
+    const cues = [];
+    const time = (t) => {
+        const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})$/.exec(t.trim());
+        if (!m) return null;
+        return ((Number(m[1] || 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number((m[4] + '00').slice(0, 3));
+    };
+    const blocks = String(text || '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').split(/\n{2,}/);
+    for (let i = 0; i < blocks.length && cues.length < 6000; i++) {
+        const lines = blocks[i].split('\n');
+        const at = lines.findIndex((l) => l.indexOf('-->') >= 0);
+        if (at < 0 || at > 1) continue;                         // WEBVTT, NOTE, STYLE, REGION
+        const parts = lines[at].split('-->');
+        const a = time(parts[0]), b = time(String(parts[1]).trim().split(/\s+/)[0]);
+        if (a === null || b === null || b <= a) continue;
+        const body = lines.slice(at + 1).map((l) => drawable(decode(l.replace(/<[^>]*>/g, ''))).replace(/\s+/g, ' ').trim())
+            .filter(Boolean).join('\n').slice(0, 300);
+        if (body) cues.push([a, b, body]);
+    }
+    cues.sort((x, y) => x[0] - y[0]);
+    return cues;
 }
 
 function Anime(text, opts) {
@@ -254,4 +303,4 @@ Anime.prototype.resolve = async function (episode, want, maxHeight) {
     return Object.assign(pickFiles(body, want === 'dub' ? 'dub' : 'sub', maxHeight), { page: src.page });
 };
 
-module.exports = { Anime, parseTiles, parseGenres, parseSeries, playerOf, sourceJsonOf, pickFiles, decode, SLUG_RE, SITE, ORDERS };
+module.exports = { Anime, parseTiles, parseGenres, parseSeries, playerOf, sourceJsonOf, pickFiles, pickSubs, parseVtt, decode, SLUG_RE, SITE, ORDERS };

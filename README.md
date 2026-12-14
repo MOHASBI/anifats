@@ -48,6 +48,12 @@ episode, a tap on the bar to seek, and the next episode counted down at the
 end. An episode with no sub (or dub) plays the other track and says so; one
 that cannot be played offers the other track and Again.
 
+Subtitles: the player sends them as WebVTT files beside the video (the
+picture has none in it). Sub episodes show the full English text, dub
+episodes the forced lines (signs, songs) when there are some. The service
+fetches the file with the episode and the app draws the lines over the
+picture; CC in the player turns them off.
+
 Drawn on the GPU through `mgu-render` (posters fade in, lists scroll with
 easing). Without it the same pages are drawn in software and the episode
 plays as sound.
@@ -87,7 +93,7 @@ the package is installed.
 python3 kit/tools/build.py anifats
 ```
 
-That writes `dist/anifats@0.1.0.tgz`.
+That writes `dist/anifats@0.1.1.tgz`.
 
 ## Native tools
 

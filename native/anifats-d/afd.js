@@ -20,7 +20,7 @@ const cp = require('child_process');
 const { Audio, monoMs, IFACES } = require('./audio');
 const uids = require('./uids');
 
-const VERSION = '0.1.0';   // component.json's
+const VERSION = '0.1.1';   // component.json's
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,199}$/;
 const START_MS = 6000;    // picture fetched ahead before playback starts (the buffering pause covers a slow link)
 const HEAD_MARGIN = 1500; // a seek this close to the head's end joins the wait for audio.m4a
@@ -122,6 +122,7 @@ function Daemon(opts) {
     this.title = '';
     this.audioTrack = null;   // 'sub' | 'dub' of what plays
     this.skip = null;         // [from, to] s: the opening, when the anime player knows it
+    this.subs = null;         // {label, cues: [[from ms, to ms, text]]}: the subtitles of the episode playing
     this.pct = 0;
     this.error = null;
     this.play_ = path.join(o.workDir, 'play');
@@ -256,6 +257,7 @@ Daemon.prototype.onLine = function (msg) {
         const s = this.audio.sample();
         this.broadcast({ ev: 'state', state: this.state, pct: this.pct, id: this.id, title: this.title, audio: this.audioTrack, skip: this.skip });
         this.broadcast({ ev: 'time', elapsed: s.elapsed, total: s.total });
+        if (this.subs && this.state !== 'idle') this.broadcast(Object.assign({ ev: 'subs', id: this.id }, this.subs));
         return undefined;
     }
     if (cmd === 'list') return this._catalog('list', [ORDER_RE.test(msg.order) ? msg.order : 'update', this._page(msg.page)], { order: msg.order });
@@ -831,6 +833,7 @@ Daemon.prototype.play = function (msg) {
     this.title = String(msg.title || '').slice(0, 200);
     this.audioTrack = url ? null : track;
     this.skip = null;
+    this.subs = null;
     this.pct = 0;
     this.error = null;
     this.totalMs = 0;
@@ -894,6 +897,12 @@ Daemon.prototype.play = function (msg) {
                 if (!this.totalMs && ev.seconds) this.totalMs = Math.round(ev.seconds * 1000);
                 this.broadcast({ ev: 'state', state: this.state, pct: this.pct, id: id, title: this.title, audio: this.audioTrack, skip: this.skip, asked: ev.asked });
             } else this.log('play ' + what + ': ' + ev.provider + (ev.error ? ': ' + ev.error : (ev.quality ? ' ' + ev.quality : '') + ', ' + Math.round(ev.bytes / 1048576) + ' MiB'));
+        } else if (ev.ev === 'subs') {
+            if (Array.isArray(ev.cues) && ev.cues.length) {
+                this.subs = { label: String(ev.label || 'Subtitles').slice(0, 40), cues: ev.cues.filter((c) => Array.isArray(c) && c.length === 3 && typeof c[2] === 'string').slice(0, 6000) };
+                this.log('play ' + what + ': subtitles ' + this.subs.label + ', ' + this.subs.cues.length + (this.subs.cues.length === 1 ? ' line' : ' lines'));
+                this.broadcast(Object.assign({ ev: 'subs', id: id }, this.subs));
+            } else if (ev.error) this.log('play ' + what + ': no subtitles (' + ev.label + ': ' + ev.error + ')');
         } else if (ev.ev === 'renewed') {
             this.log('play ' + what + ': the video\'s signed address ran out, renewed');
         } else if (ev.ev === 'video') {

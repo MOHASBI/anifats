@@ -12,6 +12,7 @@ const { fetchStream } = require('../fetch');
 const { StandIn, makeMp4, haveFfmpeg } = require('./standin');
 
 const WORK = path.join(__dirname, 'work', 'anime');
+const VTT = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\n<b>Unforgivable&#8230;</b>\n\n00:03.000 --> 00:04.000 line:90%\n<i>Two</i>\nlines\n';
 function rmrf(p) {
     let st;
     try { st = fs.lstatSync(p); } catch (e) { return; }
@@ -20,6 +21,20 @@ function rmrf(p) {
 function mkdirp(p) { if (!fs.existsSync(p)) { mkdirp(path.dirname(p)); fs.mkdirSync(p); } }
 
 // ---- pure parts
+// subtitles: WebVTT and SRT times, cue ids, settings, tags, entities, what the fonts cannot draw; NOTE,
+// STYLE and broken cues left out; in start order
+assert.deepStrictEqual(anime.parseVtt('\ufeffWEBVTT\r\n\r\nNOTE a note\r\n\r\nSTYLE\r\n::cue { color: red }\r\n\r\n' +
+    '7\r\n00:01:02.345 --> 00:01:04.000 align:start position:10%\r\n<i>Ça</i> &amp; <c.yellow>va</c>\r\n\r\n' +
+    '00:00:01,500 --> 00:00:02,000\r\n\u266a La la \u266a\r\n\r\n00:05.000 --> 00:04.000\r\nbackwards\r\n\r\n1:00:00.000 --> 1:00:01.5\r\n\u65e5\u672c Hi \u2014 there\u2026\r\nsecond line\r\n'),
+[[1500, 2000, '# La la #'], [62345, 64000, 'Ça & va'], [3600000, 3601500, 'Hi \u2014 there\u2026\nsecond line']]);
+assert.deepStrictEqual(anime.parseVtt('<html>not subtitles</html>'), []);
+// which subtitles go with a track: sub the full English, dub the forced (signs) only
+const list = [{ label: 'English (Forced)', url: 'https://s/2.vtt' }, { label: 'English (CC)', url: 'https://s/3.vtt' }, { label: 'English', url: 'https://s/1.vtt', default: true }];
+assert.deepStrictEqual(anime.pickSubs(list, 'sub'), { label: 'English', url: 'https://s/1.vtt' });
+assert.deepStrictEqual(anime.pickSubs(list, 'dub'), { label: 'English (Forced)', url: 'https://s/2.vtt' });
+assert.strictEqual(anime.pickSubs([{ label: 'English', url: 'https://s/1.vtt' }], 'dub'), null, 'a dub with no forced subtitles has none');
+assert.strictEqual(anime.pickSubs([{ label: 'English', url: 'http://elsewhere/1.vtt' }, { label: 'English', url: 'javascript:x' }], 'sub'), null, 'https only');
+assert.strictEqual(anime.pickSubs(undefined, 'sub'), null);
 assert.strictEqual(anime.decode('Tom &amp; Jerry &#8211; &#8220;Hi&#8221; &#039;x&#039; &#x41; &hellip;'), 'Tom & Jerry - "Hi" \'x\' A ...');
 assert.strictEqual(anime.decode('&bogus; &#0;'), '&bogus; &#0;');
 const f = anime.pickFiles({ audios: { dub: { duration: 1420, skip: { intro: [50, 138] }, providers: [
@@ -55,7 +70,7 @@ async function main() {
     const si = await new StandIn({
         shows: { 'test-show': { title: 'Test Show &amp; Co', episodes: eps }, 'other-show': { title: 'Other Show', episodes: [] } },
         episodes: {
-            'test-show-episode-1-english-subbed': { player: 7, n: 1, seconds: 10, skip: [1, 3],
+            'test-show-episode-1-english-subbed': { player: 7, n: 1, seconds: 10, skip: [1, 3], subs: { sub: VTT, dub: VTT },
                 sub: [{ type: 'blogger', file: 'ep1-sub.mp4' }, { type: 'r2', file: 'ep1-mute.mp4' }], dub: [{ type: 'blogger', file: 'ep1-dub.mp4' }] },
             'test-show-episode-2-english-subbed': { player: 7, n: 2, seconds: 10, sub: [{ type: 'blogger', file: 'missing.mp4' }, { type: 'r2', file: 'ep1-mute.mp4' }] },
             'test-show-episode-3-english-subbed': { player: 7, n: 3, seconds: 10, sub: [{ type: 'blogger', file: 'missing.mp4' }] }
@@ -99,8 +114,11 @@ async function main() {
         const r = await a.resolve(eps[0].id, 'sub', 1080);
         assert.deepStrictEqual([r.audio, r.seconds, r.skip, r.files.map((x) => x.provider)], ['sub', 10, [1, 3], ['blogger', 'r2', 'blogger']]);
         assert.strictEqual(r.page, si.at + 'embed/hv/7/1/dub', 'the page embeds the dub player, as the real one does; source.json has both');
+        assert.ok(r.subs && r.subs.label === 'English' && /\/vtt\/7\/1\/sub\/full\.vtt/.test(r.subs.url), JSON.stringify(r.subs));
         const d = await a.resolve(eps[0].id, 'dub', 1080);
         assert.strictEqual(d.audio, 'dub');
+        assert.ok(d.subs && d.subs.label === 'English (Forced)' && /\/dub\/forced\.vtt/.test(d.subs.url), JSON.stringify(d.subs));
+        assert.strictEqual((await a.resolve(eps[1].id, 'sub', 1080)).subs, null, 'no subtitles listed: none');
         const nodub = await a.resolve(eps[1].id, 'dub', 1080);
         assert.deepStrictEqual([nodub.audio, nodub.asked], ['sub', 'dub'], 'no dub: the sub, and that it was not the one asked for');
         err = null;
@@ -126,13 +144,18 @@ async function main() {
         assert.deepStrictEqual([src[0].audio, src[0].files, src[1].provider], ['sub', ['blogger 720p', 'r2', 'blogger 360p'], 'blogger']);
         assert.ok(g.out.audioMs > 9000 && g.out.frames === 100, JSON.stringify(g.out));
         assert.deepStrictEqual(fs.readdirSync(g.dir).sort(), ['audio.m4a', 'index.bin', 'video.h264']);
+        // the subtitles, fetched beside the video
+        const subsOf = async (gg) => { for (let i = 0; i < 100 && !gg.ev.some((e) => e.ev === 'subs'); i++) await new Promise((res) => setTimeout(res, 20)); return gg.ev.filter((e) => e.ev === 'subs')[0]; };
+        assert.deepStrictEqual(await subsOf(g), { ev: 'subs', label: 'English', cues: [[1000, 2500, 'Unforgivable...'], [3000, 4000, 'Two\nlines']] });
         g = await go(eps[0].id, 'dub');
         assert.strictEqual(g.ev[0].audio, 'dub');
+        assert.deepStrictEqual(await subsOf(g), { ev: 'subs', label: 'English (Forced)', cues: [[500, 1500, 'A SIGN ON THE WALL']] });
         // the blogger file is gone (404): the next provider plays, and with no sound in it, that is said
         g = await go(eps[1].id, 'sub');
         const ss = g.ev.filter((e) => e.ev === 'source');
         assert.ok(/HTTP 404/.test(ss[1].error) && ss[2].provider === 'r2', JSON.stringify(ss));
         assert.ok(g.ev.some((e) => e.ev === 'audio_none') && g.out.audioMs === 0);
+        assert.deepStrictEqual(await subsOf(g), { ev: 'subs', none: true });
         // no provider that works: the last reason
         err = null;
         try { await go(eps[2].id, 'sub'); } catch (e) { err = e; }

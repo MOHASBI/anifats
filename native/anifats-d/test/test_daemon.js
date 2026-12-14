@@ -53,7 +53,7 @@ async function main() {
     const si = await new StandIn({
         shows: { demo: { title: 'Demo Show', episodes: eps } },
         episodes: {
-            'demo-episode-1-english-subbed': { player: 5, n: 1, seconds: 6, skip: [1, 2], sub: [{ type: 'blogger', file: 'ep1.mp4' }], dub: [{ type: 'blogger', file: 'ep1.mp4' }] },
+            'demo-episode-1-english-subbed': { player: 5, n: 1, seconds: 6, skip: [1, 2], subs: { dub: 'WEBVTT\n\n00:02.000 --> 00:03.000\nnot this one\n' }, sub: [{ type: 'blogger', file: 'ep1.mp4' }], dub: [{ type: 'blogger', file: 'ep1.mp4' }] },
             'demo-episode-2-english-subbed': { player: 5, n: 2, seconds: 6, sub: [{ type: 'blogger', file: 'page.mp4' }] }
         },
         files: { 'ep1.mp4': path.join(fix, 'ep1.mp4'), 'page.mp4': path.join(fix, 'page.mp4') },
@@ -159,6 +159,9 @@ async function main() {
             await until('preparing', (m) => m.ev === 'state' && m.state === 'preparing');
             const named = await until('the sound track named', (m) => m.ev === 'state' && m.audio === 'dub');
             assert.deepStrictEqual(named.skip, [1, 2], 'the opening, as the player knows it');
+            // the dub's subtitles: the forced ones (the signs), sent to the app with the episode's id
+            const subs = await until('the subtitles', (m) => m.ev === 'subs', 10000);
+            assert.deepStrictEqual(subs, { ev: 'subs', id: 'demo-episode-1-english-subbed', label: 'English (Forced)', cues: [[500, 1500, 'A SIGN ON THE WALL']] });
             await until('playing', (m) => m.ev === 'state' && m.state === 'playing', 20000);
             await until('ready', (m) => m.ev === 'ready' && m.w === 640);
             const play = path.join(WORK, 'work', 'play');
@@ -168,7 +171,11 @@ async function main() {
             const time = await until('time', (m) => m.ev === 'time' && m.elapsed > 0 && m.total === 6000);
             assert.ok(time.elapsed < 6000);
             send({ cmd: 'status' });
+            got.length = 0;
+            send({ cmd: 'status' });
             await until('the status names the track', (m) => m.ev === 'state' && m.state === 'playing' && m.audio === 'dub' && m.id === 'demo-episode-1-english-subbed');
+            await until('the status sends the subtitles again (an app that came back)', (m) => m.ev === 'subs' && m.cues.length === 1);
+            assert.ok(/subtitles English \(Forced\), 1 line/.test(fs.readFileSync(path.join(WORK, 'log', 'anifats-d.log'), 'utf8')));
             send({ cmd: 'pause' });
             await until('paused', (m) => m.ev === 'state' && m.state === 'paused');
             send({ cmd: 'seek', ms: 999999 });

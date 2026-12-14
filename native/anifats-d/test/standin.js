@@ -53,7 +53,8 @@ const episodePage = (token) => '<html><body><div class="video-content"><div id="
     '</div></div></div><script>const x = `<iframe width="100%" height="100%" src="${src}" frameborder="0" allowfullscreen>`;</script></body></html>';
 
 // opts: {dir, files: {name: path}, cap: bytes an answer, episodes: {...}}
-// episodes: {<episode slug>: {player: 7, n: 1, sub: [{type, file}], dub: [...], skip}}
+// episodes: {<episode slug>: {player: 7, n: 1, sub: [{type, file}], dub: [...], skip, subs: {sub: <WebVTT>, dub: <WebVTT>}}}
+// (each track's subtitles listed as the real player does: "English" the text given, "English (Forced)" a sign)
 function StandIn(opts) {
     this.o = opts;
     this.cap = opts.cap || (2 << 20);
@@ -120,12 +121,21 @@ StandIn.prototype.answer = function (req, res) {
             const exp = '&exp=1&sig=' + this.sig;
             return {
                 audio: name, duration: e.seconds || 0, skip: e.skip ? { intro: e.skip } : undefined,
+                subtitles: e.subs && e.subs[name] ? ['full', 'forced'].map((k) => ({ label: k === 'full' ? 'English' : 'English (Forced)', url: at + 'vtt/' + e.player + '/' + e.n + '/' + name + '/' + k + '.vtt?sig=' + this.sig, default: k === 'full' })) : [],
                 providers: t.map((pv) => pv.type === 'blogger'
                     ? { type: 'blogger', qualities: ['720p', '360p'], parts: [{ url: at + 'files/' + pv.file + '?' + exp, duration: e.seconds, q: { '720p': at + 'files/' + pv.file + '?q=720' + exp, '360p': at + 'files/' + (pv.low || pv.file) + '?q=360' + exp } }] }
                     : { type: pv.type, parts: [{ url: at + 'files/' + pv.file + '?' + exp, duration: e.seconds }] })
             };
         };
         return res.end(JSON.stringify({ ok: true, audios: { sub: track('sub'), dub: track('dub') } }));
+    }
+    const vt = /^\/vtt\/(\d+)\/(\d+)\/(sub|dub)\/(full|forced)\.vtt$/.exec(p);
+    if (vt) {
+        const e = Object.keys(eps).map((k) => eps[k]).filter((x) => String(x.player) === vt[1] && String(x.n) === vt[2])[0];
+        if (!e || !e.subs || !e.subs[vt[3]]) { res.statusCode = 404; return res.end('no'); }
+        this.vttHits = (this.vttHits || 0) + 1;
+        res.setHeader('Content-Type', 'text/vtt');
+        return res.end(vt[4] === 'full' ? e.subs[vt[3]] : 'WEBVTT\n\n00:00.500 --> 00:01.500\nA SIGN ON THE WALL\n');
     }
     // the file server: ranges of at most cap bytes, the signature checked, held bytes wait
     const fm = /^\/files\/([A-Za-z0-9._-]+)$/.exec(p);
