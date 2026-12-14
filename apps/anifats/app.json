@@ -1,0 +1,132 @@
+{
+  "id": "anifats",
+  "title": "AniFats",
+  "description": "Anime in the car: new episodes, popular shows, genres and search from the anime catalog, each show's episodes in sub or dub. An episode starts playing after its first seconds are in and keeps downloading behind the play, with a buffering hold when the link is slower. Picture via viddec and mgu-render, sound via the car media player.",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "vendor": "custom",
+  "loggingId": "ANIF",
+  "iconGlyph": "AF",
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusBattery2": "rs"
+    },
+    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
+      "statusSearchSwitch1": "rs",
+      "_optional": "the steering wheel's next / previous"
+    },
+    "de.bmw.infotainment.controlelements.FrontCCU": {
+      "ccsControlTouchCCU": "w",
+      "_optional": "touch mode on the controller's touchpad while AniFats shows (two fingers scroll)"
+    },
+    "org.genivi.am.commandinterface.CommandControl": {
+      "_instances": "1",
+      "_methods": ["getListMainSinks"],
+      "_broadcasts": ["volumeChanged", "sinkMuteStateChanged"]
+    }
+  },
+  "screens": [
+    {
+      "name": "VIEW",
+      "kind": "canvas",
+      "title": "AniFats",
+      "hmi": false,
+      "fill": true,
+      "bg": "#0d0b1e",
+      "buttons": [
+        ["BTN_PLAY", "Play"],
+        ["BTN_RW", "-10 s"],
+        ["BTN_PP", "+10 s"]
+      ],
+      "rail": {
+        "name": "VIEW",
+        "kind": "canvas",
+        "title": "AniFats",
+        "hmi": false,
+        "fill": true,
+        "bg": "#0d0b1e",
+        "buttons": [
+          ["BTN_HOME", "New"],
+          ["BTN_POPULAR", "Popular"],
+          ["BTN_AZ", "A-Z"],
+          ["BTN_GENRES", "Genres"],
+          ["BTN_SEARCH", "Search"]
+        ]
+      },
+      "overlay": {
+        "name": "OVERLAY",
+        "kind": "canvas",
+        "title": "AniFats",
+        "hmi": false,
+        "fill": true,
+        "bg": "#0d0b1e",
+        "buttons": [
+          ["BTN_BACK", "Back"],
+          ["BTN_PLAY_PAUSE", "Play/Pause"],
+          ["BTN_SKIP", "-10 s/+10 s"]
+        ]
+      }
+    },
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "AniFats Menu",
+      "hmi": true,
+      "fill": false,
+      "bg": "#1a1730",
+      "buttons": [
+        ["BTN_BACK", "Back"],
+        ["BTN_NOW_PLAYING", "Now Playing"],
+        ["BTN_HOME", "New"],
+        ["BTN_POPULAR", "Popular"],
+        ["BTN_AZ", "A-Z"],
+        ["BTN_GENRES", "Genres"],
+        ["BTN_SEARCH", "Search"],
+        ["BTN_AUDIO", "Sub / Dub"],
+        ["BTN_LOGS", "Send Logs"]
+      ]
+    },
+    {
+      "name": "PLAYER",
+      "kind": "canvas",
+      "title": "AniFats Player",
+      "hmi": false,
+      "fill": true,
+      "bg": "#000000",
+      "buttons": [
+        ["BTN_PLAY_PAUSE", "Play/Pause"],
+        ["BTN_SKIP", "-10 s/+10 s"],
+        ["BTN_NEXT", "Next episode"],
+        ["BTN_LIST", "Back to the show"]
+      ]
+    },
+    {
+      "name": "LOGS",
+      "kind": "canvas",
+      "title": "AniFats Logs",
+      "hmi": true,
+      "fill": false,
+      "bg": "#1a1730",
+      "buttons": [
+        ["BTN_BACK", "Back"],
+        ["BTN_SEND", "Send"],
+        ["BTN_CANCEL", "Cancel"]
+      ]
+    },
+    {
+      "name": "CLOCK",
+      "kind": "canvas",
+      "title": "AniFats Clock Warning",
+      "hmi": true,
+      "fill": false,
+      "bg": "#1a1730",
+      "buttons": [
+        ["BTN_OK", "OK"]
+      ]
+    }
+  ],
+  "settings": []
+}

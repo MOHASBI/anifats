@@ -1,0 +1,8 @@
+dist/
+oap-sdk/
+native/anifats-d/test/work/
+native/anifats-d/test/*.sock
+native/viddec/build/
+.DS_Store
+.claude/
+context.md
