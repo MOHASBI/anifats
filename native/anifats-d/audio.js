@@ -1,14 +1,4 @@
 'use strict';
-// Audio for a prepared m4a file (audio.head.m4a at the start, audio.m4a once it is whole).
-// On the head unit this is BMW's MediaPlayer (playFile on OapGenericMedia), the same source and
-// sink RideTube uses, and its currentItemTime is the clock viddec is paced with. Anywhere else, a
-// local player (or a silent clock).
-//
-// The two services' descriptions come from the first source that has them: MainApp's src-gen, the
-// unit's SOME/IP catalog (described by the firmware's own generator in a child, afd.js --someip-gen),
-// a short built-in as the last resort. A leftover connection of our own source (a killed daemon)
-// would hold the sink, so it is swept before every connect, and a failed start is the daemon's to
-// retry (startAudio).
 const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');

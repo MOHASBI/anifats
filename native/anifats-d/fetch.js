@@ -1,22 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// anifats-d's internet helper. The daemon is root, and the uplink lets root out nowhere, so everything
-// that talks to the internet runs here, as the daemon's own fetch uid (env {}, cwd /):
-//
-//   fetch.js fetch          one JSON on stdin: {episode, audio, url, dir, maxHeight, title, lease, site}
-//       finds the episode's video (anime.js) or takes url, and pulls it into dir: video.h264 (Annex-B;
-//       .part while running), index.bin (MGYI) and audio.m4a, printing one JSON event a line: source,
-//       source, subs {label, cues | error | none}, plan, progress, video {ms}, audio_head {ms, file},
-//       audio_ready, audio_none, done | error (then
-//       exit 1). The sound is written as audio.head.m4a (a complete MP4 of what is fetched) once the play
-//       can start on it, then as longer heads (audio.head-2.m4a, ...), and audio.m4a once it is whole. A one-file MP4 (what the anime player
-//       serves) is read in order as it downloads, a few ranges ahead; an HLS playlist segment by segment.
-//   fetch.js serve          JSON lines on stdin: {n, op: 'anime' | 'thumb', ...}
-//       answers each on stdout: {n, result} | {n, w, h, rgba} | {n, error}
-//   fetch.js probe <url>    what an address offers (an MP4 or an HLS playlist); fetches a few seconds
-//
-// No ffmpeg: the head unit has none. H.264 and AAC are taken out of the files as they are. The address
-// and its tokens come on stdin, never argv or env (ps shows those). Node 8: no ?. / ??, no BigInt.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

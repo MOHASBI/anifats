@@ -1,6 +1,3 @@
-/* Host test of the index reader, MGVF writer and the player's pacing, seek,
- * tailing and end of file, on a synthetic stream with B frames and a fake
- * decoder that reorders like a DPB. Fake time: every step gets `now`. */
 #undef NDEBUG
 #include "../src/index.h"
 #include "../src/mgvf.h"

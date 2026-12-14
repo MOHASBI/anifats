@@ -1,22 +1,4 @@
 'use strict';
-/**
- * renderd.js - connection from an app to mgu-renderd (kit/renderd), the GPU renderer.
- *
- *   const gpu = new RenderClient('car_vitals', log);
- *   gpu.on('ready', () => gpu.place({ x, y, w, h, scale, ox, oy }));
- *   gpu.on('tick', () => { ...record a frame...; gpu.frame(recorder); });
- *   gpu.show(true);
- *
- * Fonts, colour ramps and cached layers a frame uses are uploaded once per connection
- * (again after a reconnect or a resize). With `file` instead of a socket path the messages
- * are written to that file (for `mgu-renderd --replay`).
- *
- * opts.native: ask for mgu-render's own dialect (mgu-render/1, the Store's renderer). There touch
- * claims and the controller grab work on one connection, and X_STATE says when the renderer has
- * the app on screen. A renderer that does not speak it answers READY alone and the connection
- * stays in the upstream dialect. Pixel images (op 18) are upstream only: an app that draws them
- * (Doom) connects without opts.native.
- */
 const net = require('net');
 const fs = require('fs');
 const EventEmitter = require('events');

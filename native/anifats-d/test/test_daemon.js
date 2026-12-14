@@ -1,8 +1,4 @@
 'use strict';
-// node test/test_daemon.js: the daemon over its control socket, as the app drives it. The internet
-// helper is the real one (a child process); the anime site, its player and the file server are the
-// stand-in (test/standin.js); viddec is a stand-in that writes down what it is told. Nothing is played
-// aloud. The playback part needs ffmpeg (the fixture episode).
 const assert = require('assert');
 const fs = require('fs');
 const net = require('net');

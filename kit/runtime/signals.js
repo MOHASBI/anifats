@@ -1,19 +1,4 @@
 'use strict';
-/**
- * signals.js - read live vehicle signals over SOME/IP.
- *
- * Interface configs come from the app's own oap_<uid>/someipInterfaces/,
- * which the installer generates from the app's manifest.json with BMW's own
- * generator (kit/tools/oapgen) against the unit's master catalog
- * /etc/oap/someip/someip-interfaces.json - exactly what MainApp does when it
- * installs an app. So any interface/field listed in app.json "signals" is
- * reachable, not just the trimmed MainApp subset.
- *
- *   const sub = await signals.watch('de.bmw.infotainment.vehicle.CDS', '1', {
- *       statusEngineSpeed2: (v) => rpm = v.actualValueRPMEngineCrankshaft,
- *   });
- *   sub.available  // true once the provider (the car) answers
- */
 const fs = require('fs');
 const path = require('path');
 

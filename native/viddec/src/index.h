@@ -1,7 +1,3 @@
-/* MGYI frame index (yt/proxy/mgyi.py): a 32-byte header ("MGYI", u16
- * version 1, u16 w, h, fps_num, fps_den, u32 frame count at offset 16), then
- * 17-byte little-endian records in decoding order: u32 pts_ms, u64 pos,
- * u32 size, u8 key. The file may grow while it is read (refresh()). */
 #ifndef YTDEC_INDEX_H
 #define YTDEC_INDEX_H
 

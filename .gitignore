@@ -6,3 +6,4 @@ native/viddec/build/
 .DS_Store
 .claude/
 context.md
+/FILE_NOTES.md

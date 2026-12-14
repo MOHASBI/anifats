@@ -1,11 +1,4 @@
 'use strict';
-// node test/test_root.js, as root on Linux (a container; skipped anywhere else): the parts that only
-// root on the head unit runs. A stand-in for the unit's files (MainApp's config and registry,
-// /etc/passwd, the uplink's drop-ins) is made under test/work, then:
-//   the fetch uid is the lowest free one above MainApp's app uid ranges, and the uplink is told;
-//   the internet helper really runs as it, and what it fetches is its own, in a 0711 folder;
-//   ctl.sock is the app's uid alone, and root's once the app is uninstalled.
-// The stream is the one test_fetch.js keeps (ANIFATS_KEEP=1), played by its address.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');

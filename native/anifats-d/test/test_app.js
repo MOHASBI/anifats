@@ -1,10 +1,4 @@
 'use strict';
-// node test/test_app.js: the built app (dist/anifats, from `python3 kit/tools/build.py anifats`) on the
-// kit's stand-in head unit, talking to the real service over its socket, the anime site and player
-// being the stand-in (test/standin.js). The pages: New (the poster grid, and its next page as the end
-// scrolls into view), a show (its episodes, sub / dub), an episode asked for and the player page,
-// Back one step at a time, Genres, Search with the on-screen keys. Keys are pressed as the touchscreen
-// or the knob would: through the page's targets. ANIFATS_SHOTS=<folder> writes the pages as PNGs.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');

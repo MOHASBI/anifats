@@ -1,9 +1,4 @@
 'use strict';
-// The tests' stand-in for the internet: the anime site (list, genre, search, show and episode pages in
-// the shape 4anime's theme gives them), its player page (which asks for the episode page as referer),
-// the anime player's source.json and a file server that sends MP4s in ranges the way the real one does
-// (at most `cap` bytes an answer, signed addresses that can run out, bytes past a point held back).
-// Fixture MP4s are made with ffmpeg.
 const cp = require('child_process');
 const fs = require('fs');
 const http = require('http');

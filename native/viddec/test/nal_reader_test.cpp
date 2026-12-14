@@ -1,22 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* Host tests for the Annex-B access unit reader (no GPU).
- *
- * The streams are real encoder output, 3 frames of a flat 32x32 picture:
- *   x264_stream      ffmpeg libx264 -profile:v baseline -x264-params
- *                    slices=2:bframes=0:keyint=30:scenecut=0, SEI removed
- *                    (filter_units=remove_types=6). Two slices per picture
- *                    (first_mb_in_slice 0 and 2), 3- and 4-byte start
- *                    codes, an emulation prevention byte in the SPS.
- *   x264_aud_stream  the same with aud=1.
- *   x264_b_stream    ffmpeg libx264 -profile:v main -x264-params
- *                    bframes=1:b-adapt=0:b-pyramid=0, 4 frames, SEI removed:
- *                    I, P, B (slice_type 6, non-reference), P.
- *   vt_stream        ffmpeg h264_videotoolbox -realtime 1 -bf 0 (Apple's
- *                    encoder, as on the phone): High profile, SEI before the
- *                    IDR slice, 4-byte start codes.
- * The *_nals tables give each NAL unit's payload (offset, length), found
- * independently of the reader by searching for 00 00 01. */
 #include "../src/nal_reader.h"
 
 #include <algorithm>

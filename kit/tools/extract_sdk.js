@@ -1,25 +1,5 @@
 #!/usr/bin/env node
 'use strict';
-/**
- * extract_sdk.js - rebuild BMW's oap-sdk from an app on YOUR OWN head unit.
- *
- * BMW does not ship oap-sdk as a separate module: it is browserified into every
- * app's javascript/app.js. This tool takes one of those bundles and writes:
- *
- *   <out>/index.js       require('oap-sdk') - the SDK's public API (OnlineApp,
- *                        someipBuilders, RhmiApplication, ...) backed by the bundle
- *   <out>/package.json
- *   <out>/source/        every oap-sdk module as a readable file at its real path
- *                        (source/src/core/OnlineApp.js, ...) - for reading, not loading
- *
- *   node kit/tools/extract_sdk.js <path/to/app.js> [out_dir=oap-sdk]
- *
- * Good sources on the unit (any BMW OAP app works, x_call is always there):
- *   /var/opt/public/oap/oap_12204/source/javascript/app.js     (x_call)
- *   /usr/lib/oap-mainapp/preinstalled_apps/x_call@*.tgz        (javascript/app.js inside)
- *
- * Only the bundle's module table is built; no module code runs during extraction.
- */
 const fs = require('fs');
 const path = require('path');
 

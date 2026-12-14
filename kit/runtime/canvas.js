@@ -1,12 +1,4 @@
 'use strict';
-/**
- * canvas.js - tiny anti-aliased RGBA canvas that encodes to PNG.
- *
- * Pure JavaScript (node 8 on the head unit has no native canvas). Apps draw
- * their gauges into a Canvas, write the PNG into rhmiData/ and hand the file
- * to the HMI (see mgu.js Screen.setImage). Coordinates are pixels, angles are
- * degrees clockwise from 12 o'clock (gauge convention).
- */
 const zlib = require('zlib');
 const fonts = require('./fonts');
 const { t } = require('./i18n');

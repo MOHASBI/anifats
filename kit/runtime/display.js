@@ -1,42 +1,4 @@
 'use strict';
-/**
- * display.js - where an app's drawn screen goes.
- *
- * Apps draw each frame on ctx.canvas(W, H) (a record.js Recorder) and hand it to
- * ui.image(name, canvas). Then:
- *
- *   GPU path (mgu-renderd running): the recording goes to the renderer, which draws it on
- *   its own surface right over the app's area of the HMI screen, at display rate. ctx.loop
- *   is then paced by the renderer (one frame per screen refresh, up to 60 fps). The
- *   HMI's own image component only gets a plain background once.
- *
- *   Software path (no renderer): the recording is played into a canvas.js Canvas and handed
- *   to the HMI as a PNG, as before (a few frames per second).
- *
- * Layout (setting "layout"):
- *   full      (default) the renderer's surface covers the whole screen right of the HMI's back
- *             arrow. Up top, in the HMI's title strip, a compact header with the app's name and
- *             its page tabs (G.frame); right of it the strip is see-through, so the HMI's own
- *             status (radio station, phone signal, clock, mic, profile) shows. At the bottom a slim 48 px button bar drawn by the kit in
- *             place of the HMI's 120 px one: each label sits over the HMI button under it, so
- *             taps and controller presses land on the right one, and the HMI's focus events
- *             (Focusable=3 bar buttons) light up the button the iDrive controller is on. The
- *             page content is scaled up into everything in between.
- *   standard  the HMI's own title and bar; the renderer covers only the app's image area.
- *
- * Tabs: on a renderer that routes touch (mgu-render), the app's header and page are claimed and
- * a tap on a tab calls the app's ctx.onTab(i); the back column and the HMI's status icons still
- * go to the HMI.
- *
- * mgu-render/1 (the Store's renderer), full-screen layout: the kit runs the screen itself. The
- * header, page and slim bar are claimed (a tap on a bar button presses it here, so the HMI never
- * takes the screen away), and the iDrive controller is held while the screen shows: turning moves
- * along the page tabs and then the bar buttons, press opens the tab or presses the button.
- * Sheets (sheet.js: the settings, cards) are drawn over the page and take the controller and
- * touch while open (a finger drags their lists); push left goes back. Doom ("chrome": false)
- * keeps the upstream dialect. Should the renderer's foreground gate not have the app in front
- * while its screen shows, the app draws in the HMI's own image meanwhile (blocked).
- */
 const { Recorder, play } = require('./record');
 const { Canvas } = require('./canvas');
 const { RenderClient } = require('./renderd');

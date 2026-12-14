@@ -1,9 +1,4 @@
 'use strict';
-/**
- * make_icon.js <glyph> <out.png> - 140x140 app tile icon in the HMI's style
- * (white line art on transparent, one accent element). Glyphs: gauge, flag,
- * engine, battery, service, doom, ..., or any 1-3 characters (drawn as text).
- */
 const fs = require('fs');
 const path = require('path');
 const { Canvas } = require(path.join(__dirname, '..', 'runtime', 'canvas'));

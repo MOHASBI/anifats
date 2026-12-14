@@ -1,20 +1,4 @@
 'use strict';
-/**
- * hu-stub.js - a stubbed head unit for running a built app (dist/<id>) on the PC: the RHMI ui, the
- * real Settings class, ctx and the kit/mgu module the app requires. No SDK, no SOME/IP.
- *
- *   const hu = headUnit('dist/redline', { dataDir, image: (name, cv) => ..., fresh: true, sets });
- *   hu.start();          // loads the app (its mgu.run(impl) gets hu.ctx)
- *
- * preview.js (default): frames on demand. ctx.loop only records each screen's draw function
- * (hu.loopFn draws one frame of the screen shown), every frame goes to the renderer stream, demo data.
- *
- * live: true (emu.js): as on the car. Screens open and close as the HMI's stack would, ctx.loop is
- * mgu.js's (paced by the renderer's ticks on MGU_RENDERD_SOCKET), bar buttons are components the kit
- * presses (ui.rhmi.getByName), the settings sheet is wired as mgu.js wires it, settings persist in
- * dataDir, and the signals stub takes raw values from the emulator (hu.feed). Run as a script it is
- * emu.js's app process:  node kit/tools/hu-stub.js <dist/id> <dataDir>  (IPC messages: runLive below).
- */
 const fs = require('fs');
 const path = require('path');
 const Module = require('module');

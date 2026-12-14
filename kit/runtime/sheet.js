@@ -1,20 +1,4 @@
 'use strict';
-/**
- * sheet.js - pages the kit draws over an app's own page with the GPU renderer (full-screen
- * layout, mgu-render/1): the settings and cards such as the Service app's item details.
- *
- * A sheet is driven by the display (display.js openSheet):
- *   draw(r, t)  draw on r (a 1600 x 520 Recorder, the app's page coordinates); returns the touch
- *               targets [{ x, y, w, h, act }] (act(): what a tap does; 'close' closes the sheet)
- *   move(d)     controller knob: d clicks (+ = clockwise)
- *   press()     controller press; back(): tilt left. Both return 'close' to close the sheet.
- *   top()       (optional) the controller is at the sheet's top: pushed up, it goes to the header's tabs
- *   title       the header's text
- *
- *   listSheet(settings)     the app's settings: a row per setting, a list of values to pick from
- *   cardSheet(spec)         a card: title, rows of label and value, action buttons
- *   list(), pill()          the settings' scrolling rows and round buttons, for an app's own sheets
- */
 const { withAlpha } = require('./canvas');
 const G = require('./gauges');
 const { t: translate } = require('./i18n');

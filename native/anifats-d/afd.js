@@ -1,17 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// anifats-d: the car side of AniFats. The anime catalog (anime.js, through the internet helper) and
-// one episode at a time pulled into the work folder (fetch.js), viddec for the picture and BMW's
-// MediaPlayer for the sound, whose clock paces the picture. The app talks JSON lines on
-// /run/anifats-d/ctl.sock.
-//
-// The play starts once a few seconds of the episode are in (and a short, complete sound file for the
-// car player); the download goes on behind it, a "buffering" hold covers a link slower than the play,
-// and the sound switches to the whole file when it is in.
-//
-// It runs as root (SOME/IP to the MediaPlayer), and root has no internet on the car: everything that
-// goes out runs in fetch.js as the daemon's own fetch uid (uids.js), with an empty environment.
-// ctl.sock belongs to the app's uid alone. Node 8: no ?. / ??.
 const fs = require('fs');
 const net = require('net');
 const os = require('os');

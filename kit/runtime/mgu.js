@@ -1,23 +1,4 @@
 'use strict';
-/**
- * mgu.js - the MGU App Kit runtime. Sits on top of BMW's oap-sdk and gives an
- * app everything it needs in a few calls:
- *
- *   const mgu = require('./kit/mgu');
- *   mgu.run({
- *     async start(ctx) {
- *       ctx.ui.onClick('BTN_RESET', () => ...);
- *       ctx.loop('MAIN', 4, async () => ctx.ui.image('MAIN_GFX', canvas));
- *     },
- *   });
- *
- * ctx = { app, ui, settings, log, theme(), signals, spec, dataDir }
- *
- * The screens / component names come from the app's app.json (see
- * kit/tools/build.py, which generates the RHMI layout from it). Every screen
- * is a real RHMI state rendered by the head unit's own HMI; graphics are PNGs
- * the app draws (canvas.js) and hands to the HMI as resources.
- */
 const fs = require('fs');
 const path = require('path');
 const { OnlineApp, logging } = require('oap-sdk');

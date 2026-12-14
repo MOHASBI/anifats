@@ -1,19 +1,5 @@
 'use strict';
 
-/*
- * The app's status for MainApp, as the Store app reports it: ACTIVE while the app is on screen,
- * holds a home-screen widget or runs work that must go on hidden (hold), INACTIVE otherwise.
- *
- * MainApp keeps the two most recent inactive apps and stops the others 10 s after they go
- * (AppsInactivityHandler, foregroundAppsInactivitySettings). An app that stays ACTIVE ranks at its
- * backgroundPriority (200) and is never stopped: every app once opened stayed in the 1000 MiB the
- * apps share, until MEMORY_LOW made MainApp refuse every start and kill one app every 8 s.
- *
- * Until it is first shown the app stays ACTIVE: the SDK sends the status MainApp holds at initialized(),
- * and an app INACTIVE then, never shown, is stopped at once (backgroundAppInactive, no 10 s delay). The
- * HMI publishes stacks without the app (empty, or before its screen opens) during the start, so a hide
- * counts only once the app was on screen (the Store does the same, store.js _sawForeground).
- */
 class Life {
     constructor(app, log) {
         this.app = app;

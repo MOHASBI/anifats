@@ -1,12 +1,4 @@
 'use strict';
-/**
- * Can an app's claims reach the screen's left edge? The renderers (the Store's mgu-render, and idrive7-renderd, the
- * same program) divert a tap to the app only inside their touch_area; its default on iDrive 7 ("auto") leaves the
- * HMI's back column (x < 84) to the HMI, which closes the app when touched there. No message says the area, so it
- * is read the way the renderer reads it: -c FILE and -s key=value in order; the local conf, read last by some builds
- * only, may narrow it but never widens it. Every renderer that
- * routes touch must give the whole width; one unknown or unreadable counts as not (the app then keeps out of x < 84).
- */
 const fs = require('fs');
 
 const LOCAL = '/var/opt/mgu-render/mgu-render.local.conf';

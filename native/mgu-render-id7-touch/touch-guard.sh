@@ -1,13 +1,4 @@
 #!/bin/sh
-# Runs before every mgu-render start (drop-in on mgu-render.service). iDrive 7: the idrive7-apps kit
-# draws its header tabs in the title strip (y < 76), and "fill" screens (YouTube, Moonride, RideWatch)
-# draw over the HMI's back column (x < 84); a renderer whose touch_area leaves either out hands those
-# taps to the HMI, which closes the app. Apps that don't claim the column (every other layout) leave
-# it to the HMI, so its back arrow still works there. An update replaces mgu-render.conf, so the value
-# is put back here whatever version is installed, and in the local conf (read last) when it sets one;
-# the local conf's own line is kept there as a comment for deactivate.sh to put back.
-# Prints one line per file it changed (apply.sh restarts mgu-render only then).
-# Usage: touch-guard.sh [conf...]   (default: the installed renderer's and the local conf)
 area='0,0,1920,720'
 key='^[[:space:]]*touch_area[[:space:]]*='
 mark='# mgu-render-id7-touch was: '

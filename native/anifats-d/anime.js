@@ -1,20 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The anime catalog and the address of an episode's video. Runs inside fetch.js (the internet helper,
-// as the service's fetch uid): root has no internet on the car.
-//
-// The catalog is 4anime's site (a WordPress "animestream" theme): its list pages, genre pages and
-// search are plain HTML. An episode page carries a player iframe; that player page (asked with the
-// episode page as referer) embeds the shared anime player
-//
-//     https://play.anihoshi.tv/embed/hv/{series}/{episode}/{sub|dub}
-//
-// whose source.json lists, per sound track (sub / dub), the providers of the episode's video as plain
-// MP4 files with signed addresses: "blogger" (H.264 + AAC, 720p / 360p), "r2" and "drive" (the same
-// picture, no sound in the ones seen so far). The blogger file is tried first; the fetch tells a
-// soundless file by its track list anyway.
-//
-// text(url, headers) -> Promise<string> is the caller's (get.js through the uplink). Node 8.
 
 const URL = require('url').URL;
 

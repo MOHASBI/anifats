@@ -1,9 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// HLS playlists: parsing, and which rendition this head unit can play. No I/O.
-// The decoder (viddec) takes 8-bit H.264 only and the car's player is given AAC in an MP4, so a
-// title offered only as HEVC, VP9, AV1, AC-3 or E-AC-3 is refused here with the reason, before
-// anything is downloaded. Node 8: no ?. / ??.
 const URL = require('url').URL;
 
 // a refusal the user is shown as it is; trying again would not help

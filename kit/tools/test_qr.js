@@ -1,10 +1,5 @@
 'use strict';
 
-// kit/runtime/qr.js against matrices from an independent encoder (python-qrcode 8, byte mode, level M, the
-// mask given, no border; rows as hex, left to right), versions 1-4 (4: two interleaved blocks); then the auto
-// mask, the length limit, and draw(). No SDK or car needed:
-//   node kit/tools/test_qr.js
-
 const assert = require('assert');
 const { encode, draw } = require('../runtime/qr');
 

@@ -1,8 +1,5 @@
 'use strict';
 
-// life.js: the status MainApp gets, against a fake OnlineApp. No SDK or car needed:
-//   node kit/tools/test_life.js
-
 const assert = require('assert');
 const { Life } = require('../runtime/life');
 

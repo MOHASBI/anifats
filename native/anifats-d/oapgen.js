@@ -1,14 +1,4 @@
 'use strict';
-/**
- * gen.js - generate an app's someipInterfaces/ (+ acl.json) the way MainApp's
- * installer does, using BMW's own generator modules extracted from the
- * firmware (IFConfigGenerator.js, AclGenerator.js in this folder).
- *
- *   node gen.js <someip-interfaces.json> <manifest.json> <userId> <outDir>
- *
- * On the head unit the catalog is /etc/oap/someip/someip-interfaces.json.
- * Node 8 compatible (runs on the unit at install time).
- */
 const fs = require('fs');
 const path = require('path');
 

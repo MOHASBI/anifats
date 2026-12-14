@@ -1,13 +1,4 @@
 'use strict';
-// node test/test_early.js: the play starts before the fetch is over (the sliding window). A 2-minute
-// episode whose bytes from 100 s on are held back by the server until the test lets them go:
-//   an episode (one MP4, as the anime player serves it, in ranges): the play starts on the first sound
-//          head (audio.head.m4a, ~30 s); a longer one follows (audio.head-2.m4a) and a seek past the
-//          first's end hops to it; a seek past the last head's end waits (buffering) for audio.m4a,
-//          and the switch to audio.m4a once the fetch is in
-//   an HLS address with a separate audio playlist: the play starts on audio.m4a (whole early);
-//          playing up to the picture fetched holds the sound and viddec (buffering), then goes on
-// Nothing is played aloud (the clock). Skipped without ffmpeg.
 const assert = require('assert');
 const cp = require('child_process');
 const fs = require('fs');

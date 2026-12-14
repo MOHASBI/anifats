@@ -1,15 +1,4 @@
 'use strict';
-/**
- * AniFats. Browse the anime catalog through anifats-d and play an episode while it downloads.
- * viddec writes /dev/shm/mgu-video-vidfats (the decoder is shared with VidFats); mgu-render draws it;
- * the daemon plays the sound through BMW MediaPlayer.
- *
- *   VIEW   rail + pages: New, Popular, A-Z (poster grids), Genres, Search, a show (its episodes,
- *          sub / dub), the player (controls over the picture, buffering, download progress)
- *
- * Drawn on the GPU (mgu-render) at the screen's rate: the lists scroll with easing, posters fade in,
- * the spinners turn. Where only the software path is there, the same pages are PNGs.
- */
 const mgu = require('./kit/mgu');
 const { setImage } = require('./kit/record');
 const { Ctl, SOCKET } = require('./afd');

@@ -1,16 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A progressive (whole-file) MP4, read as it downloads: the moov's sample tables say where every
-// picture and sound frame lies in the file, so each one is handed on the moment the bytes under it are
-// in, in file order. This is what makes the sliding window work for one-file episodes: the play starts
-// after the first seconds, the rest keeps coming in behind it.
-//
-//   parseMovie(buf)        buf holds the whole moov box (at any offset) -> Movie
-//   Movie.reader(h)        -> Reader; push(bytes, at) the file's bytes in order, h.video / h.audio fire
-//   findMoov(read, total, head)  the moov's bytes, at the start (faststart) or after the mdat
-//
-// The H.264 goes out as Annex-B with SPS/PPS before each IDR and the AAC as raw frames, exactly as
-// demux.js's fragmented MP4 gives them, so fetch.js's Sink takes both unchanged. Node 8: no ?. / ??.
 const dm = require('./demux');
 
 const MAX_SAMPLES = 4000000;

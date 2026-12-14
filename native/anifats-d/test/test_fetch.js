@@ -1,9 +1,4 @@
 'use strict';
-// node test/test_fetch.js: the fetcher against HLS streams ffmpeg makes here, served from 127.0.0.1.
-// Each playable stream's index.bin is compared, record by record, with ffprobe's packets of the source
-// (time counted from the first audio frame, keyframe flag) and with an independent access-unit splitter
-// (RideTube's test/mgyi.py, when that checkout is beside this one); audio.m4a is decoded by ffmpeg.
-// The unplayable ones must be refused with the reason. Skipped without ffmpeg.
 const assert = require('assert');
 const cp = require('child_process');
 const fs = require('fs');

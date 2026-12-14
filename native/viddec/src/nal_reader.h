@@ -1,23 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* H.264 Annex-B byte stream to access units.
- *
- * NAL units are split at start codes (00 00 01, with or without a leading
- * zero byte; ITU-T H.264 Annex B). Trailing zero bytes are not part of a NAL
- * unit (its last byte is never 0x00), so they are dropped.
- *
- * Access units are framed by the first-NAL rule of H.264 7.4.1.2.3: once the
- * current access unit holds a slice, the next access unit starts at an access
- * unit delimiter (9), SPS (7), PPS (8), SEI (6), type 14..18, or a slice of
- * type 1, 2 or 5 whose first_mb_in_slice is 0. Any other NAL unit, including
- * further slices of the same picture, joins the current access unit. The
- * slice header's first_mb_in_slice and slice_type are read past emulation
- * prevention bytes.
- *
- * Input may be split anywhere, even inside a start code; the tail is kept
- * until the next push. Without end_of_au an access unit is delivered once the
- * first two bytes of the next one's first NAL unit have arrived; the last one
- * waits for flush(). */
 #ifndef WOC_NAL_READER_H
 #define WOC_NAL_READER_H
 

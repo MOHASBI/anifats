@@ -1,7 +1,4 @@
 'use strict';
-// The translation credit in the corner: translated packages with a credit only. Its text is in their
-// locale.json (build.py, from kit/localization/credit.<language>.json); other packages carry none.
-// A package with a run-time Language setting carries each catalog's credit (credits), drawn while that one is chosen.
 const locale = require('./locale.json');
 const { getLanguage } = require('./i18n');
 const CREDIT = typeof locale.credit === 'string' ? locale.credit : '';

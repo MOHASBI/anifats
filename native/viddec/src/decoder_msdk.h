@@ -2,61 +2,6 @@
 // Copyright (C) 2026 Robert Nisipeanu
 // Modified 2026-11 by JustAnotherPU for RideTube (GPL-3.0 section 5(a)): frames in display order with their timestamps, VPP fit/fill into the output size, NV12 planes out.
 // From github.com/robertnisipeanu/idrive-apps, native/waze-on-cluster/src/decoder_msdk.h.
-/* Hardware H.264 decoder: Annex-B byte stream in, NV12 frames out.
- *
- * ytdec's copy of waze-on-cluster's decoder (src/decoder_msdk.cpp there).
- * Changes: frames come out in display order (DecodedOrder 0) with the
- * timestamp fed with their access unit; VPP fits (letterbox) or fills (crop)
- * the picture into the output size and hands out its NV12 planes instead of
- * a packed atlas.
- *
- * Runs on the head unit's Intel Media SDK (libmfxhw64.so, API 1.24) over
- * VA-API on a DRM render node:
- *   - Annex-B bytes are framed into access units (nal_reader.h). Each one is
- *     passed as a complete frame, so a picture is decoded as soon as its
- *     access unit is complete.
- *   - MSDK decodes to NV12 in GPU memory that it allocates itself ("opaque"
- *     surfaces) and shares with MSDK VPP.
- *   - VPP scales NV12 to NV12 on the GPU, to the requested size, into one
- *     reused system-memory surface, and the CPU packs its planes into one
- *     reused atlas (pack_nv12_atlas). Nothing is converted to colour on MGU:
- *     the cluster's GPU does that (the map shader).
- * A frame fed without a picture (feed's picture false, to catch up with a
- * backlog) is decoded as every frame must be, for the frames that refer to
- * it, and waited for (its decode task only), but VPP and the packing are
- * skipped: it comes out with no atlas.
- * Frames come out in display order (they may wait for the decoder's DPB),
- * each with the timestamp of its own access unit.
- *
- * Decoding starts at the first access unit that carries an SPS; anything
- * before it is dropped. Damaged or incomplete access units (a lost packet)
- * are decoded as they are: MSDK conceals what is missing and flags the frame
- * (VideoFrame::corrupted). An access unit that fails to decode is skipped;
- * only kFailLimit in a row give the sequence up, and the decoder then waits
- * for the next SPS (decoding() false). A new SPS that needs a larger picture or more
- * surfaces restarts the decoder, in a new MSDK session, from that access
- * unit. With out_w/out_h 0 the output is the size of the sequence the
- * decoder was last started for.
- *
- * Not thread-safe: call every method from one thread. Frames are delivered
- * synchronously from feed() and flush().
- *
- * Checked offline:
- *   - the vendored MSDK structs, constants and prototypes against Intel's
- *     headers;
- *   - every import against the unit's libmfxhw64, libva and libva-drm, by
- *     export list and by loading with RTLD_NOW under the unit's ld.so;
- *   - the whole decode and VPP path against the unit's libmfxsw64 (the same
- *     MSDK release, software implementation): on the car's capture at its
- *     own 1920x900, 40 of 40 atlases equal ffmpeg's decoded planes byte for
- *     byte, and the decoder also scales it to 1088x480;
- *   - the NAL framing by test/nal_reader_test.cpp.
- * UNVERIFIED (CAR-ONLY): the hardware library's VA-API path (render node,
- * VA display, GPU surfaces, opaque decode-to-VPP), that it honours
- * DecodedOrder as the software library does, whether the phone's stream has
- * B frames, and throughput. The decoder has never run on the GPU. Frames
- * without a picture (decode synced alone, no VPP) are checked against
- * neither library. */
 #ifndef WOC_DECODER_MSDK_H
 #define WOC_DECODER_MSDK_H
 

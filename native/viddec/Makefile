@@ -1,15 +1,3 @@
-# viddec: the video half of RideTube. README.md.
-#
-#   make test     host build + tests: NAL reader (from waze-on-cluster), index,
-#                 MGVF writer, pacing/seek/tail/eof on a fake decoder
-#   make target   head-unit binary build/target/viddec (copied to prebuilt/viddec), built in Docker with
-#                 the toolchain image in docker/ (Ubuntu 18.04: gcc 7.5,
-#                 glibc 2.27), linked against stubs of the unit's libmfxhw64,
-#                 libva and libva-drm, every import checked
-#
-# On macOS, Docker cannot mount /var/folders: point TMPDIR at a folder it can
-# mount first.
-
 CXX     ?= c++
 PYTHON  ?= python3
 BUILD   ?= build

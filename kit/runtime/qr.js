@@ -1,13 +1,4 @@
 'use strict';
-/**
- * qr.js - a QR code (ISO/IEC 18004) for a short text: byte mode, error correction M, versions 1-4
- * (up to 62 bytes: a URL to scan). No dependency.
- *
- *   encode(text, { mask }) -> rows of booleans (true = dark), size 21..33, no quiet zone; the mask
- *   (0-7) is chosen by the standard's penalty rules unless given (tests).
- *   draw(cv, text, x, y, mod) -> the code on a white square with its 4-module quiet zone, mod px a module,
- *   each row's dark runs one rect (works on every canvas: fillRect only). Returns the square's side.
- */
 
 // per version 1..4 at level M: [data codewords per block, blocks, EC codewords per block, alignment centre]
 const SPEC = [null, [16, 1, 10, 0], [28, 1, 16, 18], [44, 1, 26, 22], [32, 2, 18, 26]];

@@ -1,12 +1,5 @@
 'use strict';
 
-// RideTube (apps/jap_ridetube): the control-socket client and the playback state against a fake jap-ridetube-d daemon on a
-// temporary Unix socket; then, when dist/jap_ridetube is built, one results and one player frame through the stubbed
-// head unit into a renderer stream (pictures as message 10, the video as 13 + op 19), the feed tabs, the sign-in
-// page and signing out; where the kit runs the screen: the rail and the bar, Home's shelves (arrows, the controller
-// bringing any tile into view, thumbs asked for the drawn tiles only, the picture pool). No SDK or car needed:
-//   node kit/tools/test_ridetube.js
-
 const assert = require('assert');
 const fs = require('fs');
 const net = require('net');

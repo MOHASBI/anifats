@@ -1,10 +1,4 @@
 'use strict';
-// node test/test_mp4.js: one-file MP4s read as they download (mp4.js + fetch.js's MP4 path). ffmpeg
-// makes the files here; the stand-in file server sends them in small ranges as the real one does.
-// What is written is checked frame for frame against ffmpeg's own decode of the file:
-//   faststart H.264 (B-frames) + AAC; moov at the end; a soundless file; an address that runs out
-//   mid-download and is renewed; a server answer shorter than asked; a web page instead of a file.
-// Skipped without ffmpeg.
 const assert = require('assert');
 const cp = require('child_process');
 const fs = require('fs');

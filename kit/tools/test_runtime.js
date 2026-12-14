@@ -1,11 +1,5 @@
 'use strict';
 
-// Kit runtime (display.js, renderd.js, mgu.js Settings) against a stand-in mgu-render on a Unix socket: the
-// unchanged-frame skip and its keepalive, a sheet that throws, X_STATE front flips, a reconnect after a cut
-// message, the theme kept on a fresh install, the Russian catalog (plurals, rows, glyphs, the HMI table). No SDK,
-// renderer or car needed:
-//   node kit/tools/test_runtime.js
-
 const assert = require('assert');
 const fs = require('fs');
 const net = require('net');

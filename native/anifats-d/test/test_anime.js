@@ -1,8 +1,4 @@
 'use strict';
-// node test/test_anime.js: the catalog and an episode's video, against the stand-in of the anime site
-// and player (test/standin.js): lists, genres, search, a show's page and its episodes, the player page
-// that wants the episode page as referer, source.json's sub / dub tracks and providers, then an
-// episode fetched end to end. The fetch part needs ffmpeg (the fixture file); the rest does not.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

@@ -1,7 +1,4 @@
 #!/bin/sh
-# activate: a renderer that runs now without the touch area starts again with it (drop-ins and conf are read at a
-# start); one that has it already, or does not run, is left alone, so a reinstall restarts nothing. Fails (the
-# install rolls back) when one it restarted is not running with the area 10 s later, or restarted on its own meanwhile.
 A=0,0,1920,720
 d=$(dirname "$0")
 has() { p=$(systemctl show -p MainPID --value "$1" 2>/dev/null); [ -n "$p" ] && [ "$p" != 0 ] && tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q "touch_area=$A"; }

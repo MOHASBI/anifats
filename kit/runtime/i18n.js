@@ -1,5 +1,4 @@
 'use strict';
-// Local display translation only. Never use this on signal names, IDs or stored settings.
 const fs = require('fs');
 const path = require('path');
 const locale = require('./locale.json');

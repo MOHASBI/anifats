@@ -1,39 +1,4 @@
 'use strict';
-/**
- * gauges.js - render templates for kit dashboards. Every template draws onto a frame surface
- * (ctx.canvas(), a record.js Recorder) with a theme from themes.js; the frame then goes to
- * the GPU renderer (60 fps) or, without it, to the software canvas.
- *
- *   panel      OEM (G20 / MGU7) widget chrome: tricolour stripe, title
- *   radial     270-degree dial with ticks, numbers, value arc, peak marker, digital value
- *   needle     classic analogue dial with a needle
- *   ring       progress ring with a value in the middle
- *   bar        OEM bar gauge: slanted track, fill, peak hold, scale
- *   segBar     segmented tach bar (Redline style) in a panel
- *   stat       stat tile: big value, unit, history trace
- *   readout    label + big value + unit (no panel)
- *   shiftLights  row of shift lights filling towards the shift point, strobing above it
- *   gear       big gear / selector indicator
- *   chart      axes, grid, labels and line series (with optional fill)
- *   table      header row + rows of columns
- *   pill       rounded status label
- *   tyres      top-down tyre map
- *   gmeter     friction circle with a fading trail
- *   frame      the page tabs (G20 style): on the full-screen layout they move up into the
- *              header in the HMI's title strip, otherwise a slim tab bar along the top
- *   header     full-screen header: app name, page tabs, badges (drawn by the display)
- *   menuBar    the button bar: 'slim' (full-screen layout, 48 px) or 'standard' (HMI size)
- *
- * Value objects: { value, min, max, label, unit, decimals, peak, zones }
- *   zones = [{ from, to, color: 'warn'|'crit'|'cold'|'#hex' }] colour the live arc/bar when the
- *   value is inside them; tintOnly: true only marks the zone on the gauge rim. g.color = base
- *   colour (theme key or #hex). value === null/undefined renders as "--" (no data).
- *
- * Smooth motion: dials, bars and the g-meter glide to new values (critically damped spring,
- * evaluated every frame) instead of jumping at the rate the car sends data. Digital numbers
- * show the real value. g.smooth = false turns it off; a number sets the response (default 16:
- * ~0.3 s to settle). Apps can use smooth(key, value) for their own drawings.
- */
 const { mix, ramp, withAlpha } = require('./canvas');
 const { makeLayer, dropLayer } = require('./record');
 const { getLanguage, t: localizeLabel } = require('./i18n');

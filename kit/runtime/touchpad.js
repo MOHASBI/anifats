@@ -1,19 +1,4 @@
 'use strict';
-/**
- * touchpad.js - the iDrive controller's touchpad (ControllerElements.ZBETouchFrontSide): a pointer and two-finger scrolling.
- *
- * The pad reports fingers only in touch mode, which the HMI turns on in its speller (FrontCCU.ccsControlTouchCCU
- * = TOUCH_AKTIV): statusSystemMode 3, finger 1 at X1/Y1, finger 2 at touchCcoordinatesX2FrontSide (sic, the
- * schema's name) / Y2, 0 / 0 = no finger, about 0..470 each way, Y grows upwards, ~50 Hz, each sample twice;
- * Z1 = 2 = no finger on the pad though the coordinates are not 0 (measured by Moonride, 03/11).
- *
- *   const pad = new Touchpad((dy) => ctx.scroll(dy), (dx, dy) => ctx.pointer.move(dx, dy), () => ctx.pointer.tap());
- *   signals.watch('de.bmw.infotainment.ControllerElements', '1', { ZBETouchFrontSide: (v) => pad.feed(v) });
- *   const mode = new TouchMode(signals, log); mode.want(shown);  // touch mode while the app shows, off after
- *
- * Two fingers moved up: the content goes up with them (natural scrolling, as on an iPhone). One finger moves the
- * pointer (display.js: what is under it gets the controller), a short tap presses what it is on.
- */
 const MODE = 3;
 const START = 6;     // pad units the two fingers go before a scroll starts (a resting hand's wobble is no scroll)
 const PX = 2.5;      // page px per pad unit of two-finger travel: a whole pad ~ 1100 px, two screens of tiles

@@ -1,12 +1,4 @@
 'use strict';
-/**
- * themes.js - colour schemes for kit-drawn screens. Picked per app in its
- * settings ("theme"); unknown ids fall back to M Tricolour, the default.
- * oil = colour of oil temperature (red in M Tricolour, so it stands apart from the blue coolant).
- * bar = fill of the OEM-style bars, hang = their peak hold (default: the fill colour), sel = selected tab (selText = its name, default sel), marker = the '|' at the end of a bar / on a chart.
- * ramp = colours a bar runs through from low to high; hotRamp = a dial's arc, running
- * from the theme colour to red at the dial's limit (redline, max boost, ...).
- */
 const THEMES = {
     m_red: {
         name: 'M Red',

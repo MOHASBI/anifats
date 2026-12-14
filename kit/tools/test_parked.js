@@ -1,6 +1,4 @@
 'use strict';
-// kit/runtime/parked.js: strict mode counts no speed, and a speed older than STALE_MS, as moving.
-//   node kit/tools/test_parked.js
 const assert = require('assert');
 const path = require('path');
 const { watch, STALE_MS } = require(path.join(__dirname, '..', 'runtime', 'parked.js'));

@@ -1,9 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// HLS segments -> H.264 access units (Annex-B) and raw AAC frames, each with its time in 90 kHz ticks.
-// Three containers: MPEG-TS, fragmented MP4 (the boxes as jap-ridetube-d's ytfetch.py reads them) and
-// packed AAC. Anything the car cannot play (HEVC, 10-bit, AC-3, DRM) throws an Error whose message is
-// shown to the user as it is. No I/O. Node 8: no ?. / ??, no BigInt.
 
 const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 const START3 = Buffer.from([0, 0, 1]);

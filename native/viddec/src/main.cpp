@@ -1,17 +1,3 @@
-/* viddec: the video half of VidFats (the RideTube ytdec decoder, retargeted).
- *
- *   viddec --dir <folder> --rect <W>x<H> [--fill] [--log <file>]
- *
- * Reads <folder>/index.bin + video.h264 (Annex-B), decodes on the GPU
- * (Intel Media SDK, decoder_msdk.cpp from waze-on-cluster), fits (or with
- * --fill crops) each picture into W x H (default 1920x1080) and writes it to
- * /dev/shm/mgu-video-vidfats for mgu-render, paced by the audio clock from stdin.
- * stdin, one command a line: clock <elapsed_ms> <mono_ms> | pause | resume |
- * seek <ms> | video 0|1 | quit (EOF = quit). stdout: JSON lines, ready,
- * stats every 2 s, eof, error. player.h has the rules.
- *
- * A core dump reboots the head unit: dumping is off before anything else,
- * and every fatal signal writes one log line and _exit(70)s. */
 #include "decoder_msdk.h"
 #include "mgvf.h"
 #include "player.h"

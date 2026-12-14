@@ -1,7 +1,4 @@
 #!/bin/sh
-# deactivate (before a removal, a rollback or a downgrade): the Store renderer's conf back to touch_area = auto, and the
-# local conf's own line back where touch-guard.sh replaced it. No restart: the drop-ins are still in place now, so a
-# renderer started here would get the area again; each takes the stock area at its next start. Already stock: nothing.
 c=/var/opt/mgu-render/current/mgu-render.conf; l=/var/opt/mgu-render/mgu-render.local.conf
 key='^[[:space:]]*touch_area[[:space:]]*='; mark='# mgu-render-id7-touch was: '
 [ $# -gt 0 ] && { c=$1; l=$2; }

@@ -1,5 +1,4 @@
 #!/bin/sh
-# Self-check of touch-guard.sh and renderd-touch.sh (BusyBox sh/sed, as on the car): docker run --rm -v $PWD:/w busybox sh /w/test.sh
 g=/w/touch-guard.sh; d=/tmp/r; mkdir -p $d; t=$d/mgu-render.conf; l=$d/mgu-render.local.conf; fail=0
 check() { if grep -q '^touch_area = 0,0,1920,720$' $1 && [ "$(grep -c '^touch_area' $1)" = 1 ]; then echo "ok   $2"; else echo "FAIL $2"; cat $1; fail=1; fi; }
 printf 'a = 1\ntouch_area = auto\nb = 2\n' > $t; sh $g $t >/dev/null; check $t "auto replaced"

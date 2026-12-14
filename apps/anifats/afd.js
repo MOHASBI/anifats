@@ -1,5 +1,4 @@
 'use strict';
-// The app's link to anifats-d. JSON lines on the control socket.
 const net = require('net');
 
 const SOCKET = '/run/anifats-d/ctl.sock';

@@ -1,7 +1,3 @@
-// Feeds ytdec a fake audio clock on stdout: `clock <elapsed> <mono>` every
-// 500 ms from elapsed 0, CLOCK_MONOTONIC from process.hrtime (libuv), then
-// `quit` after SECS. Extra args are commands sent at given seconds:
-//   node fakeclock.js 30 "10:seek 20000" ...   (node 8 on the unit: no BigInt)
 var secs = +process.argv[2] || 30;
 var extra = process.argv.slice(3).map(function (a) { var i = a.indexOf(':'); return [+a.slice(0, i), a.slice(i + 1)]; });
 function mono() { var t = process.hrtime(); return Math.floor(t[0] * 1000 + t[1] / 1e6); }

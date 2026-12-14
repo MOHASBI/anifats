@@ -1,8 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One HTTPS GET, as the head unit needs it: names resolved through the uplink's own DNS servers (the
-// unit's resolver answers no internet names), redirects followed to https only, a size cap and one
-// deadline for the whole answer. Plain http only to this machine (the tests' server). Node 8.
 const fs = require('fs');
 const dns = require('dns');
 const http = require('http');

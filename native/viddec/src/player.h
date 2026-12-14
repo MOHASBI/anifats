@@ -1,13 +1,3 @@
-/* The player: reads access units by the index from a (possibly growing)
- * Annex-B file, feeds a decoder, paces its frames against the audio clock
- * and writes them to the MGVF file. Single-threaded: main() calls command()
- * for each stdin line and step() whenever it returns; nothing blocks.
- *
- * Clock: `clock <elapsed_ms> <mono_ms>` says media position elapsed_ms was
- * true at CLOCK_MONOTONIC mono_ms; pos(now) = elapsed + (now - mono). Before
- * the first clock line, and while paused, the player shows one frame (the
- * first, or the one a seek landed on) and holds. A frame is shown once
- * pts <= pos + kLead, dropped when more than 2 frame durations late. */
 #ifndef YTDEC_PLAYER_H
 #define YTDEC_PLAYER_H
 

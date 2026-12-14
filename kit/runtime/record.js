@@ -1,16 +1,4 @@
 'use strict';
-/**
- * record.js - the drawing surface apps draw on: same methods as canvas.js, but every call is
- * recorded as a compact command (32-bit words, see kit/renderd/src/proto.h) instead of being
- * rasterised in JavaScript.
- *
- * A recording is then either
- *   - sent to mgu-renderd, which draws it on the GPU straight onto the screen (60 fps), or
- *   - played back into a canvas.js Canvas (play()) and handed to the HMI as a PNG - the
- *     fallback when the renderer is not running, and what the PC preview uses.
- *
- * Recording a whole frame costs well under a millisecond; nothing here touches pixels.
- */
 const { Canvas, rgba } = require('./canvas');
 const fonts = require('./fonts');
 const { t } = require('./i18n');

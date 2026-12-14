@@ -1,9 +1,3 @@
-/* MGVF writer: mgu-render's video frame file (mgu-render PROTOCOL.md, "Video";
- * src/proto.h struct mgu_video_head). A 64-byte header, then nslot I420
- * frames of w*h*3/2 bytes. The writer fills slot (slot + 1) % nslot, then
- * stores slot, then seq + 1 (release), so the renderer never reads a frame
- * being written. The file is 0600 and owned by `nobody` (the renderer accepts
- * root, the app's uid or nobody). */
 #ifndef YTDEC_MGVF_H
 #define YTDEC_MGVF_H
 

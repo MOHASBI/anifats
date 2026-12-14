@@ -1,8 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AAC frames -> a plain MP4 (ftyp, moov, mdat): the file BMW's MediaPlayer is given (playFile takes a
-// path and nothing else, and it wants the moov first). The layout is jap-ridetube-d's flat_moov.
-// Node 8: no BigInt.
 const fs = require('fs');
 
 function u32(n) { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0, 0); return b; }

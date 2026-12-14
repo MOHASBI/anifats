@@ -1,23 +1,4 @@
 #!/usr/bin/env python3
-"""Bake font atlases for kit/runtime/canvas.js (the head unit has no font
-rasteriser available to apps, so glyphs are pre-rendered here at build time).
-
-Output: kit/runtime/fonts/<family>.json  =  {"sizes": [{size, ascent, descent,
-atlasW, atlasH, alpha: base64(zlib(8-bit alpha)), glyphs: {code: [x,y,w,h,ox,oy,adv]}}]}
-ox/oy = glyph bitmap offset from (pen x, baseline y).
-
-Needs Pillow and the Ubuntu font family (free): Ubuntu 24.04's fonts-ubuntu, or FONTDIR=<dir> with
-Ubuntu[wdth,wght].ttf. Without them on this machine, the same environment in Docker:
-  docker run --rm -v "$PWD":/w -w /w ubuntu:24.04 sh -c 'apt-get update -qq && apt-get install -y -qq fonts-ubuntu python3-pil >/dev/null && python3 kit/tools/bake_fonts.py'
-
-  python3 kit/tools/bake_fonts.py --cyrillic   # only the Cyrillic companions (<family>_cyr.json), below
-
-Cyrillic companions: fonts.js draws a string holding Cyrillic (video titles, channel names) with <family>_cyr,
-the same weight, sizes and characters as its family (all of TEXT: a mixed title keeps its é, đ, ł), plus the
-Cyrillic letters. They are baked on their own so the main atlases stay as they are: atlases are shared between apps
-by family and size, and a rebake with another Pillow or FreeType moves every glyph by a pixel or two. Each has a
-cacheKey (its own content's hash).
-"""
 import base64, hashlib, json, os, sys, zlib
 from PIL import Image, ImageDraw, ImageFont
 

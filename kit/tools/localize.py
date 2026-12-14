@@ -1,4 +1,3 @@
-"""Localized packages. Add a locales/<tag>.json catalog to build another language, or to offer it at run time."""
 # Translation by: 抖音 小白科技杂物社 / BiliBili 小白151 / GitHub JackieZ123430
 import copy
 import json

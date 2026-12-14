@@ -1,14 +1,5 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The uids anifats-d depends on, read and picked as jap-ridetube-d does (its ytd.js; the rules are
-// mgu-updater's js/uids.js):
-//
-// - the fetch uid. mgu-uplink lets out only the uids it lists, never root, so the internet helper runs
-//   as a uid of the daemon's own: the lowest number above MainApp's app uid ranges that nothing else
-//   holds, kept in state/uids.json, written to state/internet-uids (component.json "uids": the deploy
-//   tool copies it into the uplink's uids.d) and, while the uplink is installed, into that drop-in.
-// - the app's uid, from MainApp's registry: ctl.sock belongs to it alone.
-// Node 8: no ?. / ??.
 const fs = require('fs');
 const path = require('path');
 
