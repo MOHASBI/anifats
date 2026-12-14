@@ -161,6 +161,21 @@ async function main() {
         t = await shows_('the keys again', has('Last search'));
         await tap('search:last');
         await shows_('the results again', has('Frieren'));
+        // the service's log, from the rail: the plays above are in it, newest first
+        await tap('rail:log');
+        await shows_('the log', (x) => x.some((s) => s.indexOf('app: play') >= 0));
+        await snap('log');
+        await tap('log:refresh');
+        assert.strictEqual(hu.display.onBack(false), true);
+        await shows_('back from the log', has('New'));
+        // Refresh: one tap arms it, the second restarts the service; the grid comes back from scratch
+        await tap('rail:refresh');
+        await shows_('the refresh armed', has('Sure?'));
+        await tap('rail:refresh');
+        await shows_('the restart', has('Restarting AniFats...'));
+        await snap('restarting');
+        await shows_('the grid after the restart', (x) => has('New episodes')(x) && has('Overgeared')(x), 15000);
+        assert.ok(/app: restart/.test(fs.readFileSync(path.join(WORK, 'log', 'anifats-d.log'), 'utf8')), 'the restart is in the log');
     } finally {
         console.log = say;
         si.close();

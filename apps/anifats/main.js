@@ -53,6 +53,9 @@ mgu.run({
         let controlsUntil = 0;             // the player's controls show until then (a tap shows them again)
         let upNext = null;                 // {at: when the next episode starts, ep}
         let cc = true;                     // the subtitles shown (the player's CC button)
+        let logLines = null, logAsked = 0; // the service's log (the Log page), newest first
+        let restarting = 0;                // when Refresh asked anifats-d to start again (0: not)
+        let refreshArm = 0;                // Refresh's first tap: a second one within 3 s does it
         // scrolling: per page key, {y (shown), to (wanted), max}
         const scrolls = {};
         // posters: url -> {id (setImage), at (when it came)}; ids are reused, the oldest first
@@ -62,7 +65,7 @@ mgu.run({
 
         const now = () => Date.now();
         function changed() { dirty = true; if (ctx.background) ctx.background('playing', play.state === 'playing' || play.state === 'paused' || play.state === 'preparing'); }
-        const pageKey = () => (mode === 'show' && show ? 'show:' + show.id : mode === 'genres' ? 'genres' : mode === 'search' ? 'search' : listKey || mode);
+        const pageKey = () => (mode === 'show' && show ? 'show:' + show.id : mode === 'genres' ? 'genres' : mode === 'search' ? 'search' : mode === 'log' ? 'log' : listKey || mode);
         function sc(key) {
             if (!scrolls[key]) scrolls[key] = { y: 0, to: 0, max: 0 };
             return scrolls[key];
@@ -109,10 +112,31 @@ mgu.run({
             if (m === 'update' || m === 'popular' || m === 'title') { listKey = 'list:' + m; want(listKey); }
             else if (m === 'genres') { if (!genres && connected) ctl.send({ cmd: 'genres' }); }
             else if (m === 'search') listKey = null;
+            else if (m === 'log') { askLog(); sc('log').to = 0; }
             mode = m;
             status = '';
             changed();
         }
+        // Refresh: everything the app holds dropped, and anifats-d started again (a stuck play, a
+        // catalog that will not load) - no head unit restart. The lists load again once it is back.
+        function hardRefresh() {
+            Object.keys(lists).forEach((k) => { delete lists[k]; });
+            Object.keys(scrolls).forEach((k) => { delete scrolls[k]; });
+            Object.keys(thumbs).forEach((k) => { delete thumbs[k]; });
+            Object.keys(asked).forEach((k) => { delete asked[k]; });
+            thumbOrder.length = 0;
+            nextImg = 8;
+            listKey = 'list:update';
+            genres = null; genre = null; show = null; logLines = null; upNext = null;
+            play = { state: 'idle', pct: 0, title: '', elapsed: 0, total: 0, error: null, buffering: false };
+            mode = 'update';
+            status = '';
+            refreshArm = 0;
+            restarting = now();
+            if (connected) ctl.send({ cmd: 'restart' });
+            changed();
+        }
+        function askLog() { if (connected) { logAsked = now(); ctl.send({ cmd: 'log', lines: 400 }); } }
         function openGenre(g) {
             genre = g;
             listKey = 'genre:' + g.id;
@@ -143,6 +167,7 @@ mgu.run({
             if (mode === 'show' && show) { mode = show.from && show.from !== 'show' && show.from !== 'player' ? show.from : 'update'; if (mode === 'update' || mode === 'popular' || mode === 'title') listKey = 'list:' + mode; changed(); return true; }
             if (mode === 'genre') { go('genres'); return true; }
             if (mode === 'results') { go('search'); return true; }
+            if (mode === 'log') { go('update'); return true; }
             return false;
         }
 
@@ -186,10 +211,10 @@ mgu.run({
 
         // ---------------------------------------------------------------- the service's events
 
-        ctl.on('up', () => { connected = true; status = ''; ctl.send({ cmd: 'hello' }); ctl.send({ cmd: 'status' }); go(mode === 'player' ? 'update' : mode === 'show' ? 'update' : mode); changed(); });
+        ctl.on('up', () => { connected = true; status = ''; restarting = 0; ctl.send({ cmd: 'hello' }); ctl.send({ cmd: 'status' }); go(mode === 'player' ? 'update' : mode === 'show' ? 'update' : mode); changed(); });
         ctl.on('down', () => {
             connected = false;
-            status = 'anifats-d is not running';
+            status = restarting ? '' : 'anifats-d is not running';
             Object.keys(lists).forEach((k) => { if (lists[k].loading) delete lists[k]; });
             changed();
         });
@@ -269,6 +294,11 @@ mgu.run({
             if (m.ev === 'subs') {
                 // the episode's subtitles: [[from ms, to ms, text]], by start
                 if (play.ep && m.id === play.ep.id && Array.isArray(m.cues)) { play.subs = m.cues; play.subsLabel = m.label || 'Subtitles'; changed(); }
+                return;
+            }
+            if (m.ev === 'log') {
+                logLines = Array.isArray(m.lines) ? m.lines.slice().reverse() : [];
+                if (mode === 'log') changed();
                 return;
             }
             if (m.ev === 'progress') { play.pct = m.pct || 0; dirty = true; return; }   // the download behind the play
@@ -407,6 +437,37 @@ mgu.run({
                 cv.circle(34, y + 26, 5, play.state === 'error' ? WARN : PINK);
                 cv.text('Playing', 82, y + 33, 18, TXT, { literal: true, align: 'center' });
                 if (cv.own) cv.target(16, y, 116, 52, () => { mode = 'player'; controlsUntil = now() + 5000; changed(); }, 'rail:player');
+            }
+            // Refresh (two taps), then the service's log, small at the foot of the rail
+            const ry = H - 112, armed = now() - refreshArm < 3000;
+            if (armed) { cv.card(16, ry, 116, 44, 12, WARN); dirty = true; } else cv.roundRect(16, ry, 116, 44, 12, PANEL);
+            cv.text(armed ? 'Sure?' : 'Refresh', 74, ry + 29, 18, armed ? '#1a1530' : DIM, armed ? { literal: true, align: 'center', font: 'bold' } : { literal: true, align: 'center' });
+            if (cv.own) cv.target(16, ry, 116, 44, () => { if (now() - refreshArm < 3000) hardRefresh(); else { refreshArm = now(); changed(); } }, 'rail:refresh');
+            const ly = H - 60;
+            if (mode === 'log') cv.card(16, ly, 116, 44, 12, ACCENT); else cv.roundRect(16, ly, 116, 44, 12, PANEL);
+            cv.text('Log', 74, ly + 29, 18, mode === 'log' ? TXT : DIM, { literal: true, align: 'center' });
+            if (cv.own) cv.target(16, ly, 116, 44, () => go('log'), 'rail:log');
+        }
+
+        // the service's log, newest first: the time (UTC, as the file has it) and the line, wrapped
+        const LOGSZ = 15, LOGLH = 21;
+        function drawLog(cv) {
+            button(cv, W - 380, 24, 150, 36, 'Refresh', () => askLog(), 'log:refresh');
+            if (!logLines) { spinner(cv, X0 + 26, TOP + 40, 22); if (now() - logAsked > 3000) askLog(); return; }
+            if (!logLines.length) { cv.text('The log is empty.', X0, TOP + 40, 20, DIM, LIT); return; }
+            const rows = [];
+            logLines.forEach((l) => {
+                const m = /^\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)\.\d+Z (.*)$/.exec(l);
+                const t = m ? m[1] : '', body = m ? m[2] : l;
+                const warn = /error|fail|could not|refus|stopped|gone|fault|underrun/i.test(body);
+                wrap(cv, body, LOGSZ, W - X0 - 130, 4).forEach((w, i) => rows.push([i ? '' : t, w, warn]));
+            });
+            const off = scrollArea(cv, 'log', rows.length * LOGLH + 8);
+            const first = Math.max(0, Math.floor(off / LOGLH) - 1), last = Math.min(rows.length, first + Math.ceil((H - TOP) / LOGLH) + 2);
+            for (let i = first; i < last; i++) {
+                const y = TOP + 16 + i * LOGLH - off, r = rows[i];
+                if (r[0]) cv.text(r[0], X0, y, LOGSZ, FAINT, LIT);
+                cv.text(r[1], X0 + 84, y, LOGSZ, r[2] ? WARN : '#dcd8f2', LIT);
             }
         }
 
@@ -673,6 +734,14 @@ mgu.run({
             if (mode === 'player') { drawPlayer(cv); return; }
             cv.clear(BG);
             drawRail(cv);
+            if (restarting) {
+                drawHeader(cv, 'AniFats', '');
+                spinner(cv, X0 + 26, TOP + 52, 24);
+                cv.text('Restarting AniFats...', X0 + 70, TOP + 60, 22, TXT, LIT);
+                // not back in 20 s (or never gone): on as it is
+                if (now() - restarting > 20000) { restarting = 0; if (connected) go('update'); }
+                return;
+            }
             if (!connected) {
                 drawHeader(cv, 'AniFats', '');
                 cv.text('Start anifats-d, then open this page again.', X0, TOP + 60, 22, TXT, LIT);
@@ -697,6 +766,9 @@ mgu.run({
             } else if (mode === 'show' && show) {
                 drawHeader(cv, show.title || 'Show', '');
                 drawShow(cv);
+            } else if (mode === 'log') {
+                drawHeader(cv, 'Log', 'anifats-d, newest first (times in UTC)');
+                drawLog(cv);
             }
         }
 

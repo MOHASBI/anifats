@@ -79,6 +79,21 @@ Root has no internet on the car. Everything that goes out (the catalog,
 posters, the episode) runs in `fetch.js` as a uid of the service's own, which
 the uplink is told about; `ctl.sock` belongs to the app's uid alone. The
 service's log is `/var/opt/anifats-d/log/anifats-d.log`.
+**Refresh** in the rail (tap it twice) drops everything the app holds and
+starts the service again: it exits with code 75 and systemd's
+`Restart=on-failure` brings it back in 3 s, reading its code and config
+afresh. No head unit restart is needed for a stuck play or a catalog that
+will not load.
+
+The app shows it too: **Log** at the foot of the rail, newest first. It
+records each command from the app and each state the car's player reports,
+with where the play stood (time, sound file, how much is fetched).
+
+When the car's player stops or pauses by itself (another sound, a call), the
+episode is held as paused and Play goes on from there. Only a stop at a sound
+head's end is the head running out (the wait for the rest of the sound). A
+stop that stays just after a command of ours (a seek, Skip intro) plays the
+file again at that place, at most three times a minute.
 
 `viddec` and its video file are the same as VidFats'. One of the two apps
 plays at a time.
@@ -93,7 +108,7 @@ the package is installed.
 python3 kit/tools/build.py anifats
 ```
 
-That writes `dist/anifats@0.1.1.tgz`.
+That writes `dist/anifats@0.1.3.tgz`.
 
 ## Native tools
 
@@ -120,11 +135,12 @@ node test/test_anime.js    # the catalog and the player against a stand-in of th
 node test/test_fetch.js    # HLS (the old path, still there for play {url})
 node test/test_early.js    # the play before the fetch is over: sound heads, hops, holds
 node test/test_daemon.js   # the service over its socket, viddec a stand-in
+node test/test_car.js      # the car player's own stops and pauses (a seek, the phone's sound)
 node test/test_app.js      # the built app against the service (build the app first)
 # the same on the head unit's Node, as root:
 cd ../..
 docker run --rm -v "$PWD:/src:ro" node:8.16.2-alpine sh -c \
-  'cp -r /src /tmp/v && chmod -R a+rX /tmp/v && cd /tmp/v/native/anifats-d && sh check.sh && node test/test_fetch.js && node test/test_daemon.js && node test/test_anime.js && node test/test_mp4.js && node test/test_root.js && node test/test_app.js'
+  'cp -r /src /tmp/v && chmod -R a+rX /tmp/v && cd /tmp/v/native/anifats-d && sh check.sh && node test/test_fetch.js && node test/test_car.js && node test/test_daemon.js && node test/test_anime.js && node test/test_mp4.js && node test/test_root.js && node test/test_app.js'
 ```
 
 `ANIFATS_SHOTS=<folder> node test/test_app.js` also writes the pages as PNGs.

@@ -2,7 +2,7 @@
   "id": "anifats",
   "title": "AniFats",
   "description": "Anime in the car: new episodes, popular shows, genres and search from the anime catalog, each show's episodes in sub or dub. An episode starts playing after its first seconds are in and keeps downloading behind the play, with a buffering hold when the link is slower. Picture via viddec and mgu-render, sound via the car media player.",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "license": "GPL-3.0-or-later",
   "vendor": "custom",
   "loggingId": "ANIF",

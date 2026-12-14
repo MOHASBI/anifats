@@ -8,9 +8,11 @@ const cp = require('child_process');
 const { Audio, monoMs, IFACES } = require('./audio');
 const uids = require('./uids');
 
-const VERSION = '0.1.1';   // component.json's
+const VERSION = '0.1.3';   // component.json's
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,199}$/;
 const START_MS = 6000;    // picture fetched ahead before playback starts (the buffering pause covers a slow link)
+const HEAD_END = 4000;     // a car STOP this close to the head's end is the head running out
+const QUIET_MS = 2500;     // the car player's STOP or PAUSE this soon after a command of ours is looked at again later
 const HEAD_MARGIN = 1500; // a seek this close to the head's end joins the wait for audio.m4a
 const HOP_MS = 20000;     // this long before the sound head playing ends, the play hops to a longer one
 const RECT_RE = /^[0-9]{2,4}x[0-9]{2,4}$/;
@@ -133,6 +135,10 @@ function Daemon(opts) {
     this.buffering = false;    // held for the fetch, or in the head wait
     this.held = false;         // short of picture: the sound and viddec paused until more is in
     this.playerStopped = false; // the car player stopped on its own mid-file: the resume plays the file again
+    this.extPaused = false;     // the car player paused on its own (another sound): it may play ours again by itself
+    this.quietUntil = 0;        // the car player's STOP/PAUSE before this is looked at again after it (onPlayerState)
+    this.restarts = [];         // the plays again after a stop that followed a command of ours, the last minute
+    this.lastPlayerState = null;
     this.decKnew = 0;          // the picture fetched when this viddec started (it knows that much of the index)
     this.decBehind = false;    // viddec was sent past the picture fetched: a new one there once it is in
     this.underruns = [];       // the recoveries of the last minute (onAudioError)
@@ -264,12 +270,69 @@ Daemon.prototype.onLine = function (msg) {
         return this._catalog('series', [String(msg.id)], {});
     }
     if (cmd === 'thumb') return this._thumb(msg.poster, msg.id);
+    if (cmd === 'log') return this._sendLog(msg.lines);
+    if (cmd === 'restart') return this.restart();
+    // what the app asks for, and where the play stands then: the log's trail of a play
+    if (cmd === 'play' || cmd === 'pause' || cmd === 'resume' || cmd === 'seek' || cmd === 'stop') {
+        this.log('app: ' + cmd + (cmd === 'play' ? ' ' + String(msg.episode || msg.url || '').slice(0, 120) + ' (' + msg.audio + ')' : '') +
+            (cmd === 'seek' ? ' to ' + Math.round(Number(msg.ms) || 0) + ' ms' : '') + this._where());
+    }
     if (cmd === 'play') return this.play(msg);
     if (cmd === 'pause') return this.pause();
     if (cmd === 'resume') return this.resume();
     if (cmd === 'seek') return this.seek(msg.ms);
     if (cmd === 'stop') return this.stop();
     return this.broadcast({ ev: 'error', msg: 'unknown cmd ' + cmd });
+};
+
+// the app's Refresh: the service from scratch. Under systemd (main): out with a failing code, and
+// Restart=on-failure starts it again in RestartSec (3 s), the installed code and config read afresh.
+// Without (the tests): the play stopped, the catalog helper ended (what it was asked fails), the
+// clients dropped (they connect again).
+Daemon.prototype.restart = function () {
+    this.log('app: restart' + this._where());
+    this.broadcast({ ev: 'restarting' });
+    if (this.onRestart) return this.onRestart();
+    this.stop();
+    if (this.srv) { try { this.srv.kill('SIGKILL'); } catch (e) { /* gone */ } this.srv = null; }
+    setTimeout(() => this.clients.slice().forEach((c) => c.destroy()), 100);
+    return undefined;
+};
+
+// ' (state, at N ms, on <sound file>, buffering...)': where the play is, for the log
+Daemon.prototype._where = function () {
+    if (this.state === 'idle') return ' (idle)';
+    const bits = [this.state];
+    if (this.started) {
+        bits.push('at ' + this.position() + ' ms');
+        bits.push('on ' + (this.noAudio ? 'no sound' : this.headMs !== null ? this.headFile + ' (' + Math.round(this.headMs / 1000) + ' s)' : 'audio.m4a'));
+    }
+    bits.push((this.fetchedMs === Infinity ? 'all' : Math.round(this.fetchedMs / 1000) + ' s') + ' fetched');
+    if (this.headWait) bits.push('waiting for the sound');
+    if (this.held) bits.push('held for picture');
+    if (this.switching) bits.push('switching');
+    if (this.playerStopped) bits.push('player stopped');
+    return ' (' + bits.join(', ') + ')';
+};
+
+// the end of the log (and the file before it when short), newest last, for the app's Log page
+Daemon.prototype._sendLog = function (want) {
+    const n = Math.max(20, Math.min(1000, Number(want) || 400));
+    const f = path.join(this.opts.logDir, 'anifats-d.log');
+    const tail = (file, max) => {
+        try {
+            const st = fs.statSync(file), len = Math.min(st.size, max * 300), fd = fs.openSync(file, 'r');
+            const b = Buffer.alloc(len);
+            try { fs.readSync(fd, b, 0, len, st.size - len); } finally { fs.closeSync(fd); }
+            const lines = b.toString('utf8').split('\n').filter((l) => l);
+            if (len < st.size) lines.shift();   // cut mid-line
+            return lines;
+        } catch (e) { return []; }
+    };
+    let lines = tail(f, n);
+    if (lines.length < n) lines = tail(f + '.1', n - lines.length).concat(lines);
+    this.broadcast({ ev: 'log', lines: lines.slice(-n).map((l) => l.slice(0, 400)), file: f });
+    return undefined;
 };
 
 Daemon.prototype._fail = function (e) {
@@ -358,6 +421,7 @@ Daemon.prototype.stop = function (reason) {
     this.buffering = false;
     this.held = false;
     this.playerStopped = false;
+    this.extPaused = false;
     this.decBehind = false;
     this.settle = null;
     this.audio.tickWaiter = null;
@@ -407,6 +471,7 @@ Daemon.prototype.checkGate = function () {
     const file = this.noAudio ? null : path.join(dir, this.fullAudio ? 'audio.m4a' : this.headFile);
     this.log('play ' + this._what + ': playing with ' + (file ? path.basename(file) : 'no sound') + ', ' +
         (this.fetchedMs === Infinity ? 'all of' : Math.round(this.fetchedMs / 1000) + ' s of') + ' the picture fetched');
+    this.quiet();
     this.startAudio(file).then(() => {
         if (gen !== this.gen) return;
         this._spawnDec(dir, rect);
@@ -460,7 +525,7 @@ Daemon.prototype.checkBuffering = function () {
 Daemon.prototype.goOn = function () {
     if (this.playerStopped) {
         this.playerStopped = false;
-        this.replayAt('the player stopped', this.playDir, this.position()).catch((e) => this.log(e.message));
+        this.replayAt('the player stopped', this.playDir, this.position(), this.soundFile()).catch((e) => this.log(e.message));
         return;
     }
     if (this.headMs !== null && this.fullAudio) {
@@ -483,47 +548,98 @@ Daemon.prototype.onAudioTick = function (elapsed, total) {
     if (st && Date.now() >= st.until) this.settle = null;
 };
 
-Daemon.prototype.onPlayerState = function (v) {
+Daemon.prototype.onPlayerState = function (v, again) {
+    if (v !== this.lastPlayerState) {
+        this.lastPlayerState = v;
+        if (this.state !== 'idle') this.log('car player: ' + v + this._where());
+    }
     if (!this.started || this.gen !== this.playGen) return;
     if (this.state === 'idle' || this.state === 'error' || this.state === 'preparing') return;
-    if (v === 'PLAYER_STATE_PLAY') { this.sawPlay = true; return; }
-    if (v !== 'PLAYER_STATE_STOP' || this.switching || !this.sawPlay) return;
-    this.sawPlay = false;
+    if (v === 'PLAYER_STATE_PLAY') {
+        this.sawPlay = true;
+        // paused by the car (another sound over ours), and the car plays ours again by itself: on with it
+        if (this.extPaused && this.state === 'paused' && !this.switching) {
+            this.extPaused = false;
+            this.log('play ' + this._what + ': the car player plays again by itself, going on');
+            this.audio.paused = false;
+            this.audio._note(this.audio.elapsed, this.audio.total);
+            this.setState('playing');
+            if (this.shortOfPicture()) { this.held = true; this.audio.pause(); } else this.toDec('resume');
+            this.checkBuffering();
+        }
+        return;
+    }
+    if (v !== 'PLAYER_STATE_STOP' && v !== 'PLAYER_STATE_PAUSE') return;
+    if (this.switching) return;
+    // just after a command of ours (a seek, a file, a pause) the car player passes through STOP and PAUSE:
+    // looked at again once it settles, and acted on only if it is still there
+    const gen = this.gen;
+    if (!again && Date.now() < this.quietUntil) {
+        setTimeout(() => { if (gen === this.gen && this.lastPlayerState === v) this.onPlayerState(v, 'settled'); }, this.quietUntil - Date.now() + 150);
+        return;
+    }
+    if (this.state !== 'playing' || this.audio.paused || this.headWait) return;   // ours: a pause, a hold, the head wait
     const s = this.audio.sample();
-    if (this.headMs !== null && !this.fullAudio) {
-        // the head file ran out before audio.m4a: wait for it, never `ended`
+    if (v === 'PLAYER_STATE_STOP' && this.sawPlay && this.headMs !== null && !this.fullAudio && s.elapsed >= this.headMs - HEAD_END) {
+        // the head file ran out before audio.m4a: wait for it (or the next head), never `ended`
+        this.sawPlay = false;
         this.waitFull(s.elapsed);
         return;
     }
-    const total = this.totalMs || s.total;
-    if (!total || total - s.elapsed < 4000) {
-        this.log('play ' + this._what + ': the sound ended');
-        this.stop('ended');
-        return;
+    if (v === 'PLAYER_STATE_STOP' && this.sawPlay && (this.headMs === null || this.fullAudio)) {
+        const total = this.totalMs || s.total;
+        if (!total || total - s.elapsed < 4000) {
+            this.log('play ' + this._what + ': the sound ended');
+            this.stop('ended');
+            return;
+        }
     }
-    // a stop we did not ask for, mid-file: hold as paused; the resume starts the file again there
-    this.log('play ' + this._what + ': the player stopped at ' + s.elapsed + ' ms, held as paused');
+    if (again === 'settled') {
+        // it stayed stopped after a command of ours: the file again where the play is, three times a minute
+        const now = Date.now();
+        this.restarts = (this.restarts || []).filter((t) => now - t < 60000);
+        if (this.restarts.length < 3) {
+            this.restarts.push(now);
+            this.log('play ' + this._what + ': the car player stayed ' + v.replace('PLAYER_STATE_', '').toLowerCase() + ' after our command, playing again at ' + this.position() + ' ms');
+            this.replayAt('the player stopped', this.playDir, this.position(), this.soundFile()).catch((e) => this.log(e.message));
+            return;
+        }
+    }
+    // a stop or a pause we did not ask for (the phone's sound, a call, the car's own source): held as
+    // paused where it is. A pause: the car may play ours again by itself, or the resume presses PLAY; a
+    // stop: the resume starts the file again there.
+    this.sawPlay = false;
     this.held = false;
-    this.playerStopped = true;
+    const stop = v === 'PLAYER_STATE_STOP';
+    this.log('play ' + this._what + ': the car player ' + (stop ? 'stopped' : 'paused') + ' by itself at ' + s.elapsed + ' ms, held as paused');
+    this.playerStopped = stop;
+    this.extPaused = !stop;
     this.audio._note(s.elapsed, this.audio.total);
     this.audio.paused = true;
     this.toDec('pause');
     this.setState('paused');
 };
 
+// the sound file the play is on: a head's name while audio.m4a is not whole, else undefined (audio.m4a)
+Daemon.prototype.soundFile = function () {
+    return this.headMs !== null && !this.fullAudio && this.headFile ? this.headFile : undefined;
+};
+Daemon.prototype.quiet = function () { this.quietUntil = Date.now() + QUIET_MS; };
+
 // the car player ran dry: ITEM_BUFFER_UNDERRUN (its own error event), not the end. On the head before
 // audio.m4a: wait for it. Mid a switch: the same stall, ignored. Else the player again at the clock
 // after a short wait, three times in a rolling minute, then an error.
 Daemon.prototype.onAudioError = function (v) {
+    if (this.state !== 'idle') this.log('car player error: ' + JSON.stringify(v).slice(0, 200) + this._where());
     if (!this.started || this.gen !== this.playGen || this.state !== 'playing') return;
     const msg = 'playback error ' + JSON.stringify(v);
-    if (!/UNDERRUN/.test(msg)) { this.log('play ' + this._what + ': ' + msg); return; }
+    if (!/UNDERRUN/.test(msg)) return;   // logged above
     if (this.switching || this.headWait || this.audio.paused || this.settle) {
         this.log('play ' + this._what + ': underrun mid a switch, ignored');
         return;
     }
     const s = this.audio.sample();
-    if (this.headMs !== null && !this.fullAudio) {
+    if (this.headMs !== null && !this.fullAudio && s.elapsed >= this.headMs - HEAD_END) {
         this.log('play ' + this._what + ': underrun on the sound head at ' + s.elapsed + ' ms, waiting for audio.m4a');
         this.waitFull(s.elapsed);
         return;
@@ -538,7 +654,7 @@ Daemon.prototype.onAudioError = function (v) {
     this.log('play ' + this._what + ': the player ran out of sound at ' + s.elapsed + ' ms, again in 500 ms');
     setTimeout(() => {
         if (gen !== this.gen || this.state !== 'playing') return;
-        this.replayAt('underrun recovery', this.playDir, this.audio.sample().elapsed).catch((e) => this.log(e.message));
+        this.replayAt('underrun recovery', this.playDir, this.audio.sample().elapsed, this.soundFile()).catch((e) => this.log(e.message));
     }, 500);
 };
 
@@ -602,6 +718,7 @@ Daemon.prototype.switchToFull = async function () {
     }
     this.switching = true;
     this.sawPlay = false;
+    this.quiet();
     this.settle = { ms: at, until: Date.now() + 4000 };
     this.log('play ' + this._what + ': sound head -> full at ' + at + ' ms');
     try {
@@ -623,6 +740,7 @@ Daemon.prototype.switchToFull = async function () {
 // the file again at at, on a fresh connection: release, playFile(audio.m4a), the first tick, setTime(at)
 Daemon.prototype.replayAt = async function (why, dir, at, file) {
     const gen = this.gen;
+    this.quiet();
     this.sawPlay = false;
     this.switching = true;
     this.settle = { ms: at, until: Date.now() + 4000 };
@@ -691,6 +809,7 @@ Daemon.prototype.hopHead = async function (how, to) {
     }
     this.switching = true;
     this.sawPlay = false;
+    this.quiet();
     this.settle = { ms: at, until: Date.now() + 4000 };
     try {
         await this.audio.replay(path.join(dir, nx.file));
@@ -707,7 +826,9 @@ Daemon.prototype.hopHead = async function (how, to) {
 
 Daemon.prototype.pause = function () {
     if (this.state !== 'playing') return;
+    this.quiet();
     this.held = false;
+    this.extPaused = false;
     if (this.headWait) { this.setState('paused'); return; }   // the player is already stopped
     this.audio.pause();
     this.toDec('pause');
@@ -716,6 +837,8 @@ Daemon.prototype.pause = function () {
 
 Daemon.prototype.resume = function () {
     if (this.state !== 'paused') return;
+    this.quiet();
+    this.extPaused = false;
     this.setState('playing');
     // still waiting for audio.m4a (the player is stopped), or still short of picture: held from here
     if (this.headWait) return this.checkBuffering();
@@ -730,6 +853,7 @@ Daemon.prototype.seek = function (ms) {
     const total = this.totalMs || this.audio.total || 0;
     let at = Math.max(0, Math.round(Number(ms) || 0));
     if (total) at = Math.min(at, Math.max(0, total - 1000));
+    this.quiet();
     this.audio._note(at, this.audio.total || total);
     this.broadcast({ ev: 'time', elapsed: at, total: total });
     if (this.headWait) return this.checkBuffering();   // the switch replays the full file at the new place
@@ -841,6 +965,10 @@ Daemon.prototype.play = function (msg) {
     this.buffering = false;
     this.held = false;
     this.playerStopped = false;
+    this.extPaused = false;
+    this.quietUntil = 0;
+    this.restarts = [];
+    this.lastPlayerState = null;
     this.decKnew = 0;
     this.decBehind = false;
     this.underruns = [];
@@ -1002,6 +1130,7 @@ Daemon.prototype.listen = function (where, cb) {
     try { fs.unlinkSync(sock); } catch (e) { /* none */ }
     const server = this.server = net.createServer((s) => {
         this.clients.push(s);
+        this.log('app connected (' + this.clients.length + ')' + this._where());
         let buf = '';
         s.setEncoding('utf8');
         s.on('data', (d) => {
@@ -1019,6 +1148,7 @@ Daemon.prototype.listen = function (where, cb) {
         });
         s.on('close', () => {
             this.clients = this.clients.filter((c) => c !== s);
+            this.log('app disconnected (' + this.clients.length + ' left)' + this._where());
             // the app went away: nothing plays to nobody, and the title's files are not kept
             if (!this.clients.length && this.state !== 'idle') { this.log('client gone: stop'); this.stop(); }
         });
@@ -1072,6 +1202,14 @@ function main() {
         setTimeout(() => process.exit(0), 4000);   // TimeoutStopSec=5
         d.close().then(() => process.exit(0), () => process.exit(0));
     }));
+    d.onRestart = () => {
+        if (exiting) return;
+        exiting = true;
+        d.log('restart: releasing audio, systemd starts anifats-d again');
+        setTimeout(() => process.exit(75), 4000);
+        // a beat for the 'restarting' line to reach the app
+        setTimeout(() => d.close().then(() => process.exit(75), () => process.exit(75)), 200);
+    };
     d.start();
 }
 
