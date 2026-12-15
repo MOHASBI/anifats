@@ -115,7 +115,7 @@ the package is installed.
 python3 kit/tools/build.py anifats
 ```
 
-That writes `dist/anifats@0.1.4.tgz`.
+That writes `dist/anifats@0.1.5.tgz`.
 
 ## Native tools
 

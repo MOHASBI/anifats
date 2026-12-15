@@ -47,7 +47,21 @@ const episodePage = (token) => '<html><body><div class="video-content"><div id="
     '<iframe width="100%" height="100%" src="{AT}wp-content/themes/animestream-child/player/?source=embed&#038;url=' + token + '" frameborder="0" allowfullscreen></iframe>' +
     '</div></div></div><script>const x = `<iframe width="100%" height="100%" src="${src}" frameborder="0" allowfullscreen>`;</script></body></html>';
 
+// the page as the site shows it when an episode has several servers: buttons under SUB / DUB headings,
+// each with its player iframe base64-encoded
+const serversPage = (ep, servers, at) => {
+    const button = (sv, i) => '<button class="server-button ' + (i ? '' : 'selected') + '"\n onclick="loadMi({ value: \'' +
+        Buffer.from('<iframe width="100%" height="100%" src="' + at + 'wp-content/themes/animestream-child/player/?source=' + (sv.kind === 'fast500' ? 'blogger' : 'embed') +
+            '&#038;url=' + Buffer.from(ep + '|' + i).toString('base64').replace(/=/g, '%3D') + '" frameborder="0" allowfullscreen></iframe>').toString('base64') +
+        '\', autoplay: true })">\n <span>' + sv.label + '</span>\n</button>';
+    const section = (a) => '<div class="server-type"><span class="type-name">' + a.toUpperCase() + ':</span></div><div class="server-buttons">' +
+        servers.map((sv, i) => (sv.audio === a ? button(sv, i) : '')).join('') + '</div>';
+    return '<html><body><div class="player-embed" id="pembed"></div>' + section('sub') + section('dub') + '</body></html>';
+};
+
 // opts: {dir, files: {name: path}, cap: bytes an answer, episodes: {...}}
+// an episode's servers: [{label, audio: 'sub' | 'dub', kind: 'fast500' | 'hoshi' | 'megavid' | 'none'}]; megavid
+// answers with {source: hls, an address in the episode's 'hls'} for its 'mal' id
 // episodes: {<episode slug>: {player: 7, n: 1, sub: [{type, file}], dub: [...], skip, subs: {sub: <WebVTT>, dub: <WebVTT>}}}
 // (each track's subtitles listed as the real player does: "English" the text given, "English (Forced)" a sign)
 function StandIn(opts) {
@@ -114,15 +128,27 @@ StandIn.prototype.answer = function (req, res) {
     // an episode page: its player iframe carries a token for the episode
     const em = /^\/([a-z0-9-]+)\/$/.exec(p);
     const eps = o.episodes || {};
+    if (em && eps[em[1]] && eps[em[1]].servers) return this.page(res, serversPage(em[1], eps[em[1]].servers, at));
     if (em && eps[em[1]]) return this.page(res, episodePage(Buffer.from(em[1]).toString('base64').replace(/=/g, '%3D')));
     // the site's player page: needs the episode page as referer (as the real one), embeds the anime player
     if (p === '/wp-content/themes/animestream-child/player/') {
         const tok = u.searchParams.get('url') || '';
-        const ep = Buffer.from(tok, 'base64').toString('utf8');
+        const tk = Buffer.from(tok, 'base64').toString('utf8').split('|'), ep = tk[0];
         if (!eps[ep]) { res.statusCode = 200; return res.end('Error: Invalid or missing source.'); }
         if (req.headers.referer !== at + ep + '/') { res.writeHead(302, { Location: at }); return res.end(); }
         const e = eps[ep];
+        const sv = tk.length > 1 && e.servers ? e.servers[Number(tk[1])] : null;
+        if (sv && sv.kind === 'fast500') { res.statusCode = 500; return res.end(''); }
+        if (sv && sv.kind === 'none') return this.page(res, '<html><body>&#10060; Missing required parameters.</body></html>');
+        if (sv && sv.kind === 'megavid') return this.page(res, '<html><body><iframe src="{AT}mal/' + e.mal + '/' + e.n + '/' + sv.audio + '" allowfullscreen></iframe></body></html>');
         return this.page(res, '<!DOCTYPE html><html><head><title>Player</title></head><body><div class="player-wrap"><iframe class="player-iframe" src="{AT}embed/hv/' + e.player + '/' + e.n + '/' + (e.dub ? 'dub' : 'sub') + '" allowfullscreen></iframe></div></body></html>');
+    }
+    const mv = /^\/mal\/(\d+)\/(\d+)\/(sub|dub)\/source$/.exec(p);
+    if (mv) {
+        const e = Object.keys(eps).map((k) => eps[k]).filter((x) => String(x.mal) === mv[1] && String(x.n) === mv[2])[0];
+        res.setHeader('Content-Type', 'application/json');
+        if (!e || u.searchParams.get('noax') !== '1') { res.statusCode = 404; return res.end('{"error":"Not Found"}'); }
+        return res.end(JSON.stringify({ status: 'ok', source: e.hls || at + 'hls/index.m3u8', tracks: [{ file: at + 'vtt/' + e.mal + '/' + e.n + '/sub/full.vtt', label: 'English', kind: 'captions' }, { file: at + 'thumbs.vtt', kind: 'thumbnails' }], mega: false }));
     }
     const sj = /^\/embed\/hv\/(\d+)\/(\d+)\/source\.json$/.exec(p);
     if (sj) {
@@ -145,12 +171,15 @@ StandIn.prototype.answer = function (req, res) {
     }
     const vt = /^\/vtt\/(\d+)\/(\d+)\/(sub|dub)\/(full|forced)\.vtt$/.exec(p);
     if (vt) {
-        const e = Object.keys(eps).map((k) => eps[k]).filter((x) => String(x.player) === vt[1] && String(x.n) === vt[2])[0];
+        const e = Object.keys(eps).map((k) => eps[k]).filter((x) => (String(x.player) === vt[1] || String(x.mal) === vt[1]) && String(x.n) === vt[2])[0];
         if (!e || !e.subs || !e.subs[vt[3]]) { res.statusCode = 404; return res.end('no'); }
         this.vttHits = (this.vttHits || 0) + 1;
         res.setHeader('Content-Type', 'text/vtt');
         return res.end(vt[4] === 'full' ? e.subs[vt[3]] : 'WEBVTT\n\n00:00.500 --> 00:01.500\nA SIGN ON THE WALL\n');
     }
+    // an HLS stream's playlists and segments, as files in opts.hlsDir
+    const hm = /^\/hls\/([A-Za-z0-9._-]+)$/.exec(p);
+    if (hm && o.hlsDir && fs.existsSync(path.join(o.hlsDir, hm[1]))) return res.end(fs.readFileSync(path.join(o.hlsDir, hm[1])));
     // the file server: ranges of at most cap bytes, the signature checked, held bytes wait
     const fm = /^\/files\/([A-Za-z0-9._-]+)$/.exec(p);
     if (fm && (o.files || {})[fm[1]]) {

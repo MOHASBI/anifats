@@ -137,6 +137,56 @@ function playerOf(html, base) {
     return direct ? decode(direct[0]) : null;
 }
 
+// the server buttons of an episode page, in the page's order: [{audio: 'sub' | 'dub' | null, label, url}].
+// Each button holds its player iframe base64-encoded (loadMi({ value: '...' })); the buttons sit under a
+// SUB or a DUB heading. Pages without buttons give [].
+function serversOf(html, base) {
+    const out = [], seen = {};
+    const re = /loadMi\(\{\s*value:\s*'([A-Za-z0-9+\/=]{8,8000})'[^>]*>([\s\S]{0,400}?)<\/button>/g;
+    let m;
+    while ((m = re.exec(html)) && out.length < 16) {
+        let frame;
+        try { frame = Buffer.from(m[1], 'base64').toString('utf8'); } catch (e) { continue; }
+        const src = /src="([^"]+)"/.exec(frame);
+        if (!src) continue;
+        let u;
+        try { u = new URL(decode(src[1]), base); } catch (e) { continue; }
+        if (u.protocol !== 'https:' && u.hostname !== '127.0.0.1') continue;
+        // the nearest SUB / DUB heading before the button
+        const before = html.slice(Math.max(0, m.index - 20000), m.index);
+        let audio = null, at = -1;
+        const h = /\b(SUB|DUB)\b/g;
+        let k;
+        while ((k = h.exec(before))) if (k.index > at) { at = k.index; audio = k[1].toLowerCase(); }
+        const key = (audio || '') + ' ' + u.href;
+        if (seen[key]) continue;
+        seen[key] = true;
+        out.push({ audio: audio, label: clean(m[2]).slice(0, 30), url: u.href });
+    }
+    return out;
+}
+
+// a megavid player (megavid.buzz/mal/{MAL id}/{episode}/{sub|dub}) in a player page -> its source address
+function megavidOf(html) {
+    const m = /(?:https:\/\/megavid\.[a-z]{2,6}|http:\/\/127\.0\.0\.1:[0-9]{1,5})\/mal\/[0-9]{1,7}\/[0-9.]{1,7}\/(sub|dub)\b/.exec(decode(html).replace(/\\\//g, '/'));
+    return m ? { url: m[0] + '/source?noax=1', page: m[0], audio: m[1] } : null;
+}
+
+// megavid's answer -> the same shape as pickFiles: one HLS stream (H.264 + AAC), English subtitles
+function megavidFiles(body, audio, want, page) {
+    if (!body || typeof body.source !== 'string' || !/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(body.source) || body.source.length > 4000) throw noVideo('The megavid player has no video for this episode');
+    const subs = (Array.isArray(body.tracks) ? body.tracks : []).filter((t) => t && t.kind !== 'thumbnails')
+        .map((t) => ({ label: t.label, url: t.file }));
+    return {
+        audio: audio,
+        asked: want,
+        seconds: 0,
+        files: [{ url: body.source, provider: 'megavid', quality: '', hls: true, referer: page }],
+        skip: null,
+        subs: audio === 'dub' ? null : pickSubs(subs, 'sub')
+    };
+}
+
 // the anime player's address in the site's player page -> its source.json
 function sourceJsonOf(html) {
     const m = /(https?:\/\/[A-Za-z0-9.:-]+\/embed\/hv\/[0-9]+\/[0-9.]+)\/(sub|dub)\b/.exec(decode(html).replace(/\\\//g, '/'));
@@ -268,24 +318,63 @@ Anime.prototype.series = async function (id) {
     return s;
 };
 
-// an episode -> pickFiles(...) plus {page: the anime player's address}. want: 'sub' | 'dub'
+// an episode -> pickFiles(...) plus {page: the player's address, server: the button's name}.
+// want: 'sub' | 'dub'. The page's servers are tried in turn, those of the wanted track first, until one
+// leads to a player AniFats reads: the anime player (source.json, MP4 files) or megavid (HLS). The site's
+// first server often fails (its "Fast" one answers HTTP 500 on some shows).
 Anime.prototype.resolve = async function (episode, want, maxHeight) {
     if (!SLUG_RE.test(String(episode || ''))) throw new Error('bad episode id');
+    want = want === 'dub' ? 'dub' : 'sub';
     const epUrl = this.base + '/' + episode + '/';
     const html = await this.text(epUrl, {});
-    let src = sourceJsonOf(html);
-    if (!src) {
+    const direct = sourceJsonOf(html);
+    if (direct) return this._anihoshi(direct, want, maxHeight, '');
+    let servers = serversOf(html, epUrl);
+    if (!servers.length) {
         const player = playerOf(html, epUrl);
         if (!player) throw noVideo('The episode page has no player');
-        const page = await this.text(player, { Referer: epUrl });
-        src = sourceJsonOf(page);
-        if (!src) throw noVideo('The episode\'s player is not one AniFats can read');
+        servers = [{ audio: null, label: '', url: player }];
     }
+    const rank = (x) => (x.audio === want ? 0 : x.audio === null ? 1 : 2);
+    servers = servers.map((x, i) => ({ x: x, i: i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map((a) => a.x);
+    const tried = [];
+    let failed = null, unread = 0;
+    for (let i = 0; i < servers.length; i++) {
+        const sv = servers[i];
+        try {
+            const page = await this.text(sv.url, { Referer: epUrl });
+            const src = sourceJsonOf(page);
+            if (src) return await this._anihoshi(src, want, maxHeight, sv.label);
+            const mv = megavidOf(page);
+            if (mv) return await this._megavid(mv, want, sv.label);
+            unread++;
+            tried.push(sv.label || 'player');
+        } catch (e) {
+            failed = failed || e;
+            tried.push((sv.label || 'player') + ' (' + e.message + ')');
+        }
+    }
+    if (failed && !unread) {
+        if (failed.noVideo) throw failed;
+        throw new Error(servers.length > 1 ? 'every server failed: ' + tried.join(', ') : failed.message);
+    }
+    throw noVideo(servers.length > 1 ? 'None of this episode\'s ' + servers.length + ' servers is one AniFats can read (' + tried.join(', ') + ')'
+        : 'The episode\'s player is not one AniFats can read');
+};
+
+Anime.prototype._anihoshi = async function (src, want, maxHeight, label) {
     let body;
     const t = await this.text(src.url, { Accept: 'application/json', Referer: src.page });
     try { body = JSON.parse(t); } catch (e) { throw new Error('the anime player\'s answer was not JSON'); }
     if (!body || body.ok === false) throw noVideo('The anime player has no video for this episode');
-    return Object.assign(pickFiles(body, want === 'dub' ? 'dub' : 'sub', maxHeight), { page: src.page });
+    return Object.assign(pickFiles(body, want, maxHeight), { page: src.page, server: label });
 };
 
-module.exports = { Anime, parseTiles, parseGenres, parseSeries, playerOf, sourceJsonOf, pickFiles, pickSubs, parseVtt, decode, SLUG_RE, SITE, ORDERS };
+Anime.prototype._megavid = async function (mv, want, label) {
+    let body;
+    const t = await this.text(mv.url, { Accept: 'application/json', Referer: mv.page });
+    try { body = JSON.parse(t); } catch (e) { throw new Error('the megavid player\'s answer was not JSON'); }
+    return Object.assign(megavidFiles(body, mv.audio, want, new URL(mv.page).origin + '/'), { page: mv.page, server: label });
+};
+
+module.exports = { Anime, parseTiles, parseGenres, parseSeries, playerOf, serversOf, megavidOf, megavidFiles, sourceJsonOf, pickFiles, pickSubs, parseVtt, decode, SLUG_RE, SITE, ORDERS };

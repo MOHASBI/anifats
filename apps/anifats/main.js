@@ -682,7 +682,12 @@ mgu.run({
             const pw = cv.place ? cv.place.w : W, ph = cv.place ? cv.place.h : H;
             if (videoOn) {
                 cv.clear('#000000');
-                cv.video(VID, 0, 0, pw, ph, 0);
+                // in screen pixels (the page's own are scaled and moved right of the back column and below the
+                // header): viddec's 16:9 frame as big as it goes, centred on the whole screen
+                const fw = 1920, fh = 1080, k = Math.min(pw / fw, ph / fh), vw = Math.round(fw * k), vh = Math.round(fh * k);
+                if (cv.place) cv.xf(1, 0, 0).fillRect(0, 0, pw, ph, '#000000');
+                cv.video(VID, Math.round((pw - vw) / 2), Math.round((ph - vh) / 2), vw, vh, 0);
+                if (cv.place) cv.xf();
             } else {
                 // no picture yet: the show's poster, the title, where it is
                 cv.clear(BG);

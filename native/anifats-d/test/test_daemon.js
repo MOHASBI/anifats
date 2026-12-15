@@ -188,7 +188,7 @@ async function main() {
             assert.ok(lines.some((l2) => /^clock \d+ \d+$/.test(l2)), 'viddec is given the clock');
             assert.ok(lines.indexOf('pause') > 0 && lines.indexOf('seek 5000') > lines.indexOf('pause') && lines.indexOf('resume') > lines.indexOf('seek 5000'), lines.join(' / '));
             assert.ok(lines.slice(lines.indexOf('resume')).some((l2) => /^clock 5\d\d\d \d+$/.test(l2)), 'the clock goes on from the seek');
-            assert.ok(/play demo-episode-1-english-subbed \(dub\): the anime player has dub: blogger 720p/.test(logText()), 'the log names the episode and track');
+            assert.ok(/play demo-episode-1-english-subbed \(dub\): the player has dub: blogger 720p/.test(logText()), 'the log names the episode and track');
 
             // the app goes away mid-episode: playback stops
             got.length = 0;

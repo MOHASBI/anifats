@@ -282,9 +282,34 @@ function Reader(pl, role, sink, o) {
     };
     this.opts = { audio: wantAudio };
 }
+// a segment (or its byte range). Some servers (megavid) cut a transfer after about 8 s: the rest is asked
+// for from where it stopped, as long as each try brings bytes.
 Reader.prototype.body = async function (u, range, maxBytes) {
-    const r = await net.fetchBody(u, { lookup: this.o.lookup, timeoutMs: 60000, maxBytes: maxBytes, range: range }, 4);
-    return range && r.status === 200 ? r.body.slice(range.offset, range.offset + range.length) : r.body;
+    const opts = { lookup: this.o.lookup, timeoutMs: 60000, maxBytes: maxBytes, headers: this.o.headers || {} };
+    const parts = [];
+    let got = 0, total = range ? range.length : null;
+    for (let cut = 0; ; cut++) {
+        const from = (range ? range.offset : 0) + got;
+        const want = got ? { offset: from, length: total - got } : range;
+        let r;
+        try {
+            r = await net.fetchBody(u, Object.assign({ range: want }, opts), got ? 2 : 4);
+        } catch (e) {
+            const pt = e.partial;
+            const okStatus = pt && (pt.status === 206 || (pt.status === 200 && !got && !range));
+            if (!okStatus || !pt.body.length || cut >= 40) throw e;
+            if (total === null) total = Number(pt.headers['content-length']) || null;
+            if (!total) throw e;
+            parts.push(pt.body);
+            got += pt.body.length;
+            continue;
+        }
+        let body = r.body;
+        if (r.status === 200 && (range || got)) body = body.slice(from, from + (got ? total - got : range.length));   // the server ignored the range
+        if (!got) return body;
+        parts.push(body);
+        return Buffer.concat(parts);
+    }
 };
 Reader.prototype.once = function (cache, key, make) {
     if (!cache[key]) cache[key] = make();
@@ -337,10 +362,12 @@ Reader.prototype.segment = async function (data, seg, i) {
     if (this.role === 'audio' && this.sawNoAudio) this.sink.endAudio();
     this.sink.endSegment(false);
 };
+const HLS_AHEAD = 5;
 Reader.prototype.run = async function (limit, onDone) {
     const segs = limit ? this.pl.segments.slice(0, limit) : this.pl.segments, jobs = {};
+    // segments under way at once: megavid gives each connection only ~1 Mbit/s
     const ahead = (i) => {
-        for (let j = i; j < Math.min(segs.length, i + 3); j++) {
+        for (let j = i; j < Math.min(segs.length, i + HLS_AHEAD); j++) {
             if (!jobs[j]) { jobs[j] = this.load(segs[j]); jobs[j].catch(() => {}); }
         }
     };
@@ -522,7 +549,7 @@ async function fetchEpisode(q, emit, lookup) {
         if (e.noVideo) throw e;
         throw new Error('The episode could not be found (' + e.message + ')');
     }
-    emit({ ev: 'source', audio: found.audio, asked: found.asked, seconds: found.seconds, skip: found.skip, files: found.files.map((f) => f.provider + (f.quality ? ' ' + f.quality : '')) });
+    emit({ ev: 'source', audio: found.audio, asked: found.asked, seconds: found.seconds, skip: found.skip, server: found.server || '', files: found.files.map((f) => f.provider + (f.quality ? ' ' + f.quality : '')) });
     // the subtitles: a file of their own, fetched beside the video (never holding it up)
     if (found.subs) {
         text(found.subs.url, { Referer: found.page || '' }).then((t) => {
@@ -533,6 +560,12 @@ async function fetchEpisode(q, emit, lookup) {
     let last = null;
     for (let i = 0; i < found.files.length; i++) {
         const f = found.files[i];
+        if (f.hls) {
+            // megavid: an HLS stream, H.264 + AAC in MPEG-TS
+            emit({ ev: 'source', provider: f.provider, quality: 'hls' });
+            // at most 720p: megavid's 1080p runs about 12 Mbit/s, too much for the car's link (the anime player's best is 720p)
+            return fetchHls(Object.assign({}, q, { url: f.url, referer: f.referer || '', maxHeight: Math.min(q.maxHeight || 1080, 720) }), emit, lookup);
+        }
         let o;
         try {
             o = await open(f.url, lookup, chunkOf(q));
@@ -567,8 +600,10 @@ async function fetchStream(q, emit) {
 
 // an HLS playlist (an address in the config, or a source that gives one)
 async function fetchHls(q, emit, lookup) {
+    // megavid's playlists answer 403 without its player as the referer
+    const headers = q.referer ? { Referer: q.referer } : {};
     const text = async (u) => {
-        const r = await net.fetchBody(u, { lookup: lookup, timeoutMs: 15000, maxBytes: 4 << 20 }, 3);
+        const r = await net.fetchBody(u, { lookup: lookup, timeoutMs: 15000, maxBytes: 4 << 20, headers: headers }, 3);
         return { text: r.body.toString('utf8'), url: r.url };
     };
     const url = q.url;
@@ -614,8 +649,8 @@ async function fetchHls(q, emit, lookup) {
     };
     // the sound heads (Heads): the play starts on the first, the daemon hops on to longer ones
     const heads = new Heads(sink, Math.round((audio ? audio.duration : video.duration) * 1000), emit);
-    const vR = new Reader(video, 'video', sink, { lookup: lookup });
-    const aR = audio ? new Reader(audio, 'audio', sink, { lookup: lookup }) : null;
+    const vR = new Reader(video, 'video', sink, { lookup: lookup, headers: headers });
+    const aR = audio ? new Reader(audio, 'audio', sink, { lookup: lookup, headers: headers }) : null;
     let saidNoAudio = false, fullSaid = false;
     // what the daemon gets after every segment: how much picture is on disk, the sound head as it
     // grows ready, the sound whole or absent

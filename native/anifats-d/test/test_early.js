@@ -114,7 +114,7 @@ async function main() {
         assert.ok(headS >= 30 && headS <= 40, 'the first head is half a minute and a bit: ' + headS);
         assert.ok(fs.existsSync(path.join(play, 'audio.head.m4a')) && !fs.existsSync(path.join(play, 'audio.m4a')) && fs.existsSync(path.join(play, 'video.h264.part')));
         assert.ok(d.fetchedMs > 6000 && d.fetchedMs < 101000, 'started with part of the episode in: ' + d.fetchedMs);
-        assert.ok(/the anime player has sub: blogger 720p/.test(log()) && /mp4 .*120 s, \d+ ranges, audio muxed/.test(log()), log());
+        assert.ok(/the player has sub: blogger 720p/.test(log()) && /mp4 .*120 s, \d+ ranges, audio muxed/.test(log()), log());
         await sleep(300);
         assert.ok(!got.some((m) => m.buffering), 'not buffering with the picture ahead');
         // a longer head as the sound comes in; the play stays on the first until near its end

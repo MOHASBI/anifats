@@ -60,19 +60,32 @@ async function main() {
         makeMp4(path.join(fix, 'ep1-dub.mp4'), 10);
         makeMp4(path.join(fix, 'ep1-mute.mp4'), 10, { noAudio: true });
         require('./standin').ffmpeg(['-f', 'lavfi', '-i', 'color=c=red:s=46x68', '-frames:v', '1', 'poster.jpg'], fix);
+        // megavid's kind of stream: HLS, H.264 + AAC in MPEG-TS
+        mkdirp(path.join(fix, 'hls'));
+        require('./standin').ffmpeg(['-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100', '-t', '6',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '20', '-c:a', 'aac', '-b:a', '48k', '-ac', '2', '-f', 'hls', '-hls_time', '2', '-hls_playlist_type', 'vod', 'index.m3u8'], path.join(fix, 'hls'));
     }
     const eps = [{ n: 1, id: 'test-show-episode-1-english-subbed', title: 'Episode 1' }, { n: 2, id: 'test-show-episode-2-english-subbed', title: 'The &#8220;Second&#8221; One' },
         { n: 3, id: 'test-show-episode-3-english-subbed', title: 'Episode 3' }];
+    const MV = 'test-show-episode-4-english-subbed', NONE = 'test-show-episode-5-english-subbed', HOSHI2 = 'test-show-episode-6-english-subbed';
     const si = await new StandIn({
         shows: { 'test-show': { title: 'Test Show &amp; Co', episodes: eps }, 'other-show': { title: 'Other Show', episodes: [] } },
         episodes: {
             'test-show-episode-1-english-subbed': { player: 7, n: 1, seconds: 10, skip: [1, 3], subs: { sub: VTT, dub: VTT },
                 sub: [{ type: 'blogger', file: 'ep1-sub.mp4' }, { type: 'r2', file: 'ep1-mute.mp4' }], dub: [{ type: 'blogger', file: 'ep1-dub.mp4' }] },
             'test-show-episode-2-english-subbed': { player: 7, n: 2, seconds: 10, sub: [{ type: 'blogger', file: 'missing.mp4' }, { type: 'r2', file: 'ep1-mute.mp4' }] },
-            'test-show-episode-3-english-subbed': { player: 7, n: 3, seconds: 10, sub: [{ type: 'blogger', file: 'missing.mp4' }] }
+            'test-show-episode-3-english-subbed': { player: 7, n: 3, seconds: 10, sub: [{ type: 'blogger', file: 'missing.mp4' }] },
+            // the site's first server fails (HTTP 500), then one AniFats cannot read, then megavid
+            [MV]: { mal: 63098, n: 4, servers: [{ label: 'Fast', audio: 'sub', kind: 'fast500' }, { label: 'HD-2', audio: 'sub', kind: 'none' },
+                { label: 'MEGA', audio: 'sub', kind: 'megavid' }, { label: 'MEGA', audio: 'dub', kind: 'megavid' }], subs: { sub: VTT } },
+            [NONE]: { n: 5, servers: [{ label: 'Fast', audio: 'sub', kind: 'fast500' }, { label: 'GOGO', audio: 'sub', kind: 'none' }] },
+            // the anime player behind the second button
+            [HOSHI2]: { player: 7, n: 6, seconds: 10, servers: [{ label: 'Fast', audio: 'sub', kind: 'fast500' }, { label: 'HD', audio: 'sub', kind: 'hoshi' }],
+                sub: [{ type: 'blogger', file: 'ep1-sub.mp4' }] }
         },
         files: { 'ep1-sub.mp4': path.join(fix, 'ep1-sub.mp4'), 'ep1-dub.mp4': path.join(fix, 'ep1-dub.mp4'), 'ep1-mute.mp4': path.join(fix, 'ep1-mute.mp4') },
         poster: path.join(fix, 'poster.jpg'),
+        hlsDir: path.join(fix, 'hls'),
         cap: 40000
     }).start();
     const text = (u, h) => net.fetchBody(u, { timeoutMs: 5000, maxBytes: 4 << 20, headers: h || {} }, 1).then((r) => r.body.toString('utf8'));
@@ -121,6 +134,24 @@ async function main() {
         try { await a.resolve('no-such-episode', 'sub', 1080); } catch (e) { err = e; }
         assert.ok(err && /HTTP 404/.test(err.message), String(err));
 
+        // ---- an episode with several servers: the broken ones passed over
+        const m = await a.resolve(MV, 'sub', 1080);
+        assert.deepStrictEqual([m.audio, m.asked, m.server, m.files.map((x) => x.provider + (x.hls ? ' hls' : ''))], ['sub', 'sub', 'MEGA', ['megavid hls']], JSON.stringify(m));
+        assert.ok(m.subs && m.subs.label === 'English' && /\/vtt\/63098\/4\/sub\/full\.vtt$/.test(m.subs.url), JSON.stringify(m.subs));
+        const md = await a.resolve(MV, 'dub', 1080);
+        assert.deepStrictEqual([md.audio, md.server, md.subs, md.page], ['dub', 'MEGA', null, si.at + 'mal/63098/4/dub'], 'the dub button first when the dub is asked for');
+        const h2 = await a.resolve(HOSHI2, 'sub', 1080);
+        assert.deepStrictEqual([h2.server, h2.files.map((x) => x.provider)], ['HD', ['blogger', 'blogger']]);
+        err = null;
+        try { await a.resolve(NONE, 'sub', 1080); } catch (e) { err = e; }
+        assert.ok(err && err.noVideo && /None of this episode's 2 servers/.test(err.message) && /Fast \(HTTP 500\)/.test(err.message), String(err));
+        const sv = anime.serversOf('<span>SUB:</span><div class="server-buttons"><button onclick="loadMi({ value: \'' + Buffer.from('<iframe src="https://p.example/a?x=1&#038;y=2"></iframe>').toString('base64') +
+            '\' })"><span>Fast</span></button></div><span>DUB:</span><div><button onclick="loadMi({ value: \'' + Buffer.from('<iframe src="http://evil.example/"></iframe>').toString('base64') + '\' })">X</button></div>', 'https://s.example/');
+        assert.deepStrictEqual(sv, [{ audio: 'sub', label: 'Fast', url: 'https://p.example/a?x=1&y=2' }], 'plain http is not followed');
+        assert.deepStrictEqual(anime.megavidOf('<iframe src="https://megavid.buzz/mal/20/3/dub">'), { url: 'https://megavid.buzz/mal/20/3/dub/source?noax=1', page: 'https://megavid.buzz/mal/20/3/dub', audio: 'dub' });
+        assert.strictEqual(anime.megavidOf('<iframe src="https://evil.example/mal/20/3/dub">'), null);
+        assert.throws(() => anime.megavidFiles({ status: 'ok', source: 'http://x/a.m3u8' }, 'sub', 'sub'), (e) => e.noVideo);
+
         if (!ff) { console.log('  the fetch part skipped: no ffmpeg'); return; }
         // ---- the poster, through the helper's thumb op
         const { thumb } = require('../fetch');
@@ -156,6 +187,12 @@ async function main() {
         err = null;
         try { await go(eps[2].id, 'sub'); } catch (e) { err = e; }
         assert.ok(err && /HTTP 404/.test(err.message), String(err));
+        // megavid's HLS stream, fetched through the episode
+        g = await go(MV, 'sub');
+        const ms = g.ev.filter((e) => e.ev === 'source');
+        assert.deepStrictEqual([ms[0].server, ms[0].files, ms[1].provider, ms[1].quality], ['MEGA', ['megavid'], 'megavid', 'hls'], JSON.stringify(ms));
+        assert.ok(g.out.audioMs > 5000 && g.out.frames === 60, JSON.stringify(g.out));
+        assert.deepStrictEqual((await subsOf(g)).label, 'English');
     } finally {
         si.close();
     }

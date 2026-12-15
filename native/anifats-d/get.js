@@ -35,7 +35,8 @@ function why(e) {
 }
 
 // opts: {timeoutMs, maxBytes, lookup, headers, range: {offset, length}, method, body (a Buffer or string)}
-//   -> {status, headers, body, url}; a POST or DELETE follows no redirect
+//   -> {status, headers, body, url}; a POST or DELETE follows no redirect. An answer the server cuts short
+//   fails with e.partial: {status, headers, body: the bytes that came}, so the caller can ask for the rest.
 function get(target, opts) {
     opts = opts || {};
     const deadline = Date.now() + (opts.timeoutMs || 15000);
@@ -49,11 +50,12 @@ function get(target, opts) {
         if (body) { headers['Content-Length'] = String(body.length); if (!headers['Content-Type']) headers['Content-Type'] = 'text/plain; charset=utf-8'; }
         if (opts.range) headers.Range = 'bytes=' + opts.range.offset + '-' + (opts.range.offset + opts.range.length - 1);
         let done = false, timer = null, req = null;
+        let partial = null;
         const finish = (e, v) => {
             if (done) return;
             done = true;
             clearTimeout(timer);
-            if (e) { try { req.abort(); } catch (x) { /* gone */ } reject(Object.assign(new Error(why(e)), { code: e.code })); } else resolve(v);
+            if (e) { try { req.abort(); } catch (x) { /* gone */ } reject(Object.assign(new Error(why(e)), { code: e.code, partial: partial ? partial() : null })); } else resolve(v);
         };
         req = (loop ? http : https).request({ hostname: p.hostname, port: p.port || undefined, path: p.pathname + p.search, method: method, headers: headers, lookup: loop ? undefined : opts.lookup }, (res) => {
             if (method === 'GET' && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -67,13 +69,20 @@ function get(target, opts) {
             }
             const chunks = [];
             let size = 0;
+            partial = () => ({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) });
             res.on('data', (c) => {
                 size += c.length;
-                if (size > (opts.maxBytes || 8 << 20)) return finish(new Error('answer too big'));
+                if (size > (opts.maxBytes || 8 << 20)) { partial = null; return finish(new Error('answer too big')); }
                 chunks.push(c);
                 return undefined;
             });
-            res.on('end', () => finish(null, { status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks), url: u }));
+            res.on('end', () => {
+                // a body shorter than its Content-Length was cut (Node 8 may end, not fail, when the link drops)
+                const want = Number(res.headers['content-length']);
+                if (method !== 'HEAD' && want > 0 && size < want && res.statusCode < 300) return finish(new Error('aborted'));
+                return finish(null, { status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks), url: u });
+            });
+            res.on('aborted', () => finish(new Error('aborted')));
             res.on('error', finish);
             return undefined;
         });

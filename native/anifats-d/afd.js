@@ -8,7 +8,7 @@ const cp = require('child_process');
 const { Audio, monoMs, IFACES } = require('./audio');
 const uids = require('./uids');
 
-const VERSION = '0.1.4';   // component.json's
+const VERSION = '0.1.5';   // component.json's
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,199}$/;
 const START_MS = 6000;    // picture fetched ahead before playback starts (the buffering pause covers a slow link)
 const HEAD_END = 4000;     // a car STOP this close to the head's end is the head running out
@@ -1050,12 +1050,12 @@ Daemon.prototype.play = function (msg) {
             else this.broadcast({ ev: 'progress', pct: ev.pct });
         } else if (ev.ev === 'source') {
             if (ev.files) {
-                this.log('play ' + what + ': the anime player has ' + ev.audio + (ev.audio !== ev.asked ? ' (no ' + ev.asked + ')' : '') + ': ' + ev.files.join(', '));
+                this.log('play ' + what + ': ' + (ev.server ? 'server ' + ev.server + ', ' : '') + 'the player has ' + ev.audio + (ev.audio !== ev.asked ? ' (no ' + ev.asked + ')' : '') + ': ' + ev.files.join(', '));
                 this.audioTrack = ev.audio;
                 this.skip = Array.isArray(ev.skip) && ev.skip.length === 2 && ev.skip[1] > ev.skip[0] ? ev.skip : null;
                 if (!this.totalMs && ev.seconds) this.totalMs = Math.round(ev.seconds * 1000);
                 this.broadcast({ ev: 'state', state: this.state, pct: this.pct, id: id, title: this.title, audio: this.audioTrack, skip: this.skip, asked: ev.asked });
-            } else this.log('play ' + what + ': ' + ev.provider + (ev.error ? ': ' + ev.error : (ev.quality ? ' ' + ev.quality : '') + ', ' + Math.round(ev.bytes / 1048576) + ' MiB'));
+            } else this.log('play ' + what + ': ' + ev.provider + (ev.error ? ': ' + ev.error : (ev.quality ? ' ' + ev.quality : '') + (ev.bytes ? ', ' + Math.round(ev.bytes / 1048576) + ' MiB' : '')));
         } else if (ev.ev === 'subs') {
             if (Array.isArray(ev.cues) && ev.cues.length) {
                 this.subs = { label: String(ev.label || 'Subtitles').slice(0, 40), cues: ev.cues.filter((c) => Array.isArray(c) && c.length === 3 && typeof c[2] === 'string').slice(0, 6000) };
