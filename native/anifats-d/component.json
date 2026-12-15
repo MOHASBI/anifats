@@ -1,7 +1,7 @@
 {
   "id": "anifats-d",
   "kind": "tool",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "license": "GPL-3.0-or-later",
   "title": "AniFats service",
   "description": "The car side of AniFats: the anime catalog and one episode at a time, fetched as the service's own internet uid and played while it downloads (a few seconds in, the rest behind the play); the picture decoded by viddec into the mgu-render video layer, the sound through the BMW MediaPlayer; controlled by the AniFats app over /run/anifats-d/ctl.sock.",

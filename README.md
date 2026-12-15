@@ -79,6 +79,13 @@ Root has no internet on the car. Everything that goes out (the catalog,
 posters, the episode) runs in `fetch.js` as a uid of the service's own, which
 the uplink is told about; `ctl.sock` belongs to the app's uid alone. The
 service's log is `/var/opt/anifats-d/log/anifats-d.log`.
+**Export** on the Log page uploads the end of the log (up to 3000 lines) to
+paste.rs and shows the link as a QR code: scan it with a phone to get the
+log as a text file. Anyone with the link can read it; **Delete from
+paste.rs** takes it down, and a new export deletes the one before. Set
+`"pasteSite"` in `/var/opt/anifats-d/config.json` for another paste site
+that works the same way (POST the text, the answer is its link).
+
 **Refresh** in the rail (tap it twice) drops everything the app holds and
 starts the service again: it exits with code 75 and systemd's
 `Restart=on-failure` brings it back in 3 s, reading its code and config
@@ -108,7 +115,7 @@ the package is installed.
 python3 kit/tools/build.py anifats
 ```
 
-That writes `dist/anifats@0.1.3.tgz`.
+That writes `dist/anifats@0.1.4.tgz`.
 
 ## Native tools
 

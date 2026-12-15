@@ -34,7 +34,8 @@ function why(e) {
     return e && e.message ? e.message : String(e);
 }
 
-// opts: {timeoutMs, maxBytes, lookup, headers, range: {offset, length}} -> {status, headers, body, url}
+// opts: {timeoutMs, maxBytes, lookup, headers, range: {offset, length}, method, body (a Buffer or string)}
+//   -> {status, headers, body, url}; a POST or DELETE follows no redirect
 function get(target, opts) {
     opts = opts || {};
     const deadline = Date.now() + (opts.timeoutMs || 15000);
@@ -44,6 +45,8 @@ function get(target, opts) {
         const loop = p.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(p.hostname);
         if (p.protocol !== 'https:' && !loop) return reject(new Error('not an https address'));
         const headers = Object.assign({ 'User-Agent': UA, Accept: '*/*' }, opts.headers || {});
+        const method = opts.method || 'GET', body = opts.body == null ? null : Buffer.from(opts.body);
+        if (body) { headers['Content-Length'] = String(body.length); if (!headers['Content-Type']) headers['Content-Type'] = 'text/plain; charset=utf-8'; }
         if (opts.range) headers.Range = 'bytes=' + opts.range.offset + '-' + (opts.range.offset + opts.range.length - 1);
         let done = false, timer = null, req = null;
         const finish = (e, v) => {
@@ -52,8 +55,8 @@ function get(target, opts) {
             clearTimeout(timer);
             if (e) { try { req.abort(); } catch (x) { /* gone */ } reject(Object.assign(new Error(why(e)), { code: e.code })); } else resolve(v);
         };
-        req = (loop ? http : https).request({ hostname: p.hostname, port: p.port || undefined, path: p.pathname + p.search, method: 'GET', headers: headers, lookup: loop ? undefined : opts.lookup }, (res) => {
-            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        req = (loop ? http : https).request({ hostname: p.hostname, port: p.port || undefined, path: p.pathname + p.search, method: method, headers: headers, lookup: loop ? undefined : opts.lookup }, (res) => {
+            if (method === 'GET' && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
                 res.resume();
                 if (hops >= 5) return finish(new Error('too many redirects'));
                 let next;
@@ -76,7 +79,7 @@ function get(target, opts) {
         });
         timer = setTimeout(() => finish(new Error('timeout')), Math.max(1, deadline - Date.now()));
         req.on('error', finish);
-        req.end();
+        req.end(body || undefined);
         return undefined;
     });
     return once(target, 0);

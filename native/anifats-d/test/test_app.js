@@ -40,6 +40,7 @@ async function main() {
         site: si.site, stream: '', work: path.join(WORK, 'work'), logDir: path.join(WORK, 'log'), stateDir: path.join(WORK, 'state'),
         loopback: true, quiet: true, noSetuid: true
     });
+    d.cfg.pasteSite = si.site.replace(/\/*$/, '/') + 'paste';
     await new Promise((r) => d.listen(sock, r));
     const plays = [], play = d.play.bind(d);
     d.play = (m) => { plays.push(m); return play(m); };      // what the app asks to be played
@@ -165,6 +166,18 @@ async function main() {
         await tap('rail:log');
         await shows_('the log', (x) => x.some((s) => s.indexOf('app: play') >= 0));
         await snap('log');
+        // Export: the log to the paste site, its link as a QR code; Delete takes it off
+        await tap('log:export');
+        t = await shows_('the QR code', has('Scan with your phone'));
+        const link = t.filter((x) => x.indexOf('/paste/p') >= 0)[0];
+        assert.ok(link && Object.keys(si.pastes).length === 1, t.join(' | '));
+        const text = si.pastes[link.split('/').pop()];
+        assert.ok(/^AniFats log, anifats-d /.test(text) && /app: play/.test(text), text.slice(0, 300));
+        await snap('export');
+        await tap('export:delete');
+        await shows_('the paste deleted', has('The log was deleted from paste.rs.'));
+        assert.strictEqual(Object.keys(si.pastes).length, 0);
+        await tap('export:close');
         await tap('log:refresh');
         assert.strictEqual(hu.display.onBack(false), true);
         await shows_('back from the log', has('New'));
@@ -180,7 +193,7 @@ async function main() {
         console.log = say;
         si.close();
         await d.close();
-        rmrf(WORK);
+        if (!process.env.KEEP) rmrf(WORK);
     }
     console.log('test_app ok on Node ' + process.version);
     process.exit(0);                               // the app's timers would keep the process

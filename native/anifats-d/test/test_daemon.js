@@ -31,11 +31,11 @@ async function main() {
     rmrf(WORK); mkdirp(WORK);
     // settings: the first file that exists, the shipped one after the owner's
     const own = path.join(WORK, 'config.json'), shipped = path.join(__dirname, '..', 'config.json');
-    assert.deepStrictEqual(loadConfig({ configFiles: [own, shipped] }), { site: 'https://4anime.com.ro', audio: 'sub', maxHeight: 1080, stream: '' }, 'the shipped config.json');
-    fs.writeFileSync(own, JSON.stringify({ site: 'https://mirror.example/', audio: 'dub', maxHeight: 360, stream: ' https://h.example/x.mp4 ' }));
-    assert.deepStrictEqual(loadConfig({ configFiles: [own, shipped] }), { site: 'https://mirror.example', audio: 'dub', maxHeight: 360, stream: 'https://h.example/x.mp4' });
-    fs.writeFileSync(own, JSON.stringify({ site: 'http://plain.example', audio: 'klingon', maxHeight: 99999 }));
-    assert.deepStrictEqual(loadConfig({ configFiles: [own, shipped] }), { site: 'https://4anime.com.ro', audio: 'sub', maxHeight: 1080, stream: '' }, 'bad values fall back');
+    assert.deepStrictEqual(loadConfig({ configFiles: [own, shipped] }), { site: 'https://4anime.com.ro', audio: 'sub', maxHeight: 1080, stream: '', pasteSite: 'https://paste.rs' }, 'the shipped config.json');
+    fs.writeFileSync(own, JSON.stringify({ site: 'https://mirror.example/', audio: 'dub', maxHeight: 360, stream: ' https://h.example/x.mp4 ', pasteSite: 'https://dpaste.example/api/' }));
+    assert.deepStrictEqual(loadConfig({ configFiles: [own, shipped] }), { site: 'https://mirror.example', audio: 'dub', maxHeight: 360, stream: 'https://h.example/x.mp4', pasteSite: 'https://dpaste.example/api' });
+    fs.writeFileSync(own, JSON.stringify({ site: 'http://plain.example', audio: 'klingon', maxHeight: 99999, pasteSite: 'http://plain.example' }));
+    assert.deepStrictEqual(loadConfig({ configFiles: [own, shipped] }), { site: 'https://4anime.com.ro', audio: 'sub', maxHeight: 1080, stream: '', pasteSite: 'https://paste.rs' }, 'bad values fall back');
 
     const ff = haveFfmpeg();
     const fix = path.join(WORK, 'fix');

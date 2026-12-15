@@ -657,6 +657,8 @@ function thumb(jpeg, w, h) {
     return out;
 }
 
+const PASTE = 'https://paste.rs';   // where Export sends the log, unless config.json's pasteSite says
+
 // one catalog per helper: the genre list is kept between requests
 let catalog = null;
 const WHAT = ['list', 'genres', 'genre', 'search', 'series'];
@@ -677,6 +679,20 @@ async function answer(q) {
         const r = await net.fetchBody(q.url, { lookup: lookup, timeoutMs: q.timeoutMs || 12000, maxBytes: 3 << 20 }, 1);
         if (r.body[0] !== 0xff || r.body[1] !== 0xd8) throw new Error('not a JPEG');
         return { w: w, h: h, rgba: thumb(r.body, w, h).toString('base64') };
+    }
+    if (q.op === 'paste') {
+        // the log, to the paste site the owner chose (paste.rs: POST the text, the answer is its link)
+        const site = String(q.site || PASTE).replace(/\/+$/, '') + '/';
+        const r = await net.get(site, { method: 'POST', body: String(q.text || ''), lookup: lookup, timeoutMs: 30000, maxBytes: 4096 });
+        const link = r.body.toString('utf8').trim();
+        if (r.status !== 201 && r.status !== 200 && r.status !== 206) throw new Error('the paste site said HTTP ' + r.status + (link ? ': ' + link.slice(0, 80) : ''));
+        if (!/^https?:\/\/[!-~]{1,100}$/.test(link) || link.indexOf(site.replace(/^https?:\/\//, '').split('/')[0]) < 0) throw new Error('the paste site gave no link');
+        return { url: link };
+    }
+    if (q.op === 'unpaste') {
+        const r = await net.get(String(q.url), { method: 'DELETE', lookup: lookup, timeoutMs: 15000, maxBytes: 4096 });
+        if (r.status >= 300 && r.status !== 404) throw new Error('the paste site said HTTP ' + r.status);
+        return { gone: true };
     }
     throw new Error('unknown op');
 }

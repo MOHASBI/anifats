@@ -8,7 +8,7 @@ const cp = require('child_process');
 const { Audio, monoMs, IFACES } = require('./audio');
 const uids = require('./uids');
 
-const VERSION = '0.1.3';   // component.json's
+const VERSION = '0.1.4';   // component.json's
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,199}$/;
 const START_MS = 6000;    // picture fetched ahead before playback starts (the buffering pause covers a slow link)
 const HEAD_END = 4000;     // a car STOP this close to the head's end is the head running out
@@ -64,7 +64,7 @@ function defaults() {
 // {site, audio, maxHeight, stream}. site: the catalog's address (4anime). audio: the sound track an
 // episode starts with, 'sub' (Japanese, subtitles burnt in where the file has them) or 'dub' (English);
 // the app can ask for the other one per play. stream: one fixed address played for every episode
-// (a test stream), normally empty.
+// (a test stream), normally empty. pasteSite: where the Log page's Export sends the log (paste.rs).
 function loadConfig(o) {
     let c = {};
     for (let i = 0; i < o.configFiles.length; i++) {
@@ -77,7 +77,8 @@ function loadConfig(o) {
         site: mediaUrlOk(site + '/', o.loopback) ? site : 'https://4anime.com.ro',
         audio: c.audio === 'dub' ? 'dub' : 'sub',
         maxHeight: h >= 144 && h <= 1080 ? Math.floor(h) : 1080,
-        stream: String(process.env.ANIFATS_STREAM || c.stream || '').trim()
+        stream: String(process.env.ANIFATS_STREAM || c.stream || '').trim(),
+        pasteSite: mediaUrlOk(String(c.pasteSite || '').replace(/\/+$/, '') + '/', o.loopback) ? String(c.pasteSite).replace(/\/+$/, '') : 'https://paste.rs'
     };
 }
 
@@ -272,6 +273,8 @@ Daemon.prototype.onLine = function (msg) {
     if (cmd === 'thumb') return this._thumb(msg.poster, msg.id);
     if (cmd === 'log') return this._sendLog(msg.lines);
     if (cmd === 'restart') return this.restart();
+    if (cmd === 'export_log') return this.exportLog();
+    if (cmd === 'unpaste') return this.unpaste();
     // what the app asks for, and where the play stands then: the log's trail of a play
     if (cmd === 'play' || cmd === 'pause' || cmd === 'resume' || cmd === 'seek' || cmd === 'stop') {
         this.log('app: ' + cmd + (cmd === 'play' ? ' ' + String(msg.episode || msg.url || '').slice(0, 120) + ' (' + msg.audio + ')' : '') +
@@ -297,6 +300,46 @@ Daemon.prototype.restart = function () {
     if (this.srv) { try { this.srv.kill('SIGKILL'); } catch (e) { /* gone */ } this.srv = null; }
     setTimeout(() => this.clients.slice().forEach((c) => c.destroy()), 100);
     return undefined;
+};
+
+// Export: the log (its end, ~3000 lines) to the paste site; the app shows the link as a QR code. The
+// link is kept for Delete, and the one before is deleted when a new one is made.
+const EXPORT_LINES = 3000;
+Daemon.prototype.exportLog = function () {
+    if (this.exporting) return undefined;
+    this.exporting = true;
+    this.log('app: export the log to ' + this.cfg.pasteSite);
+    const f = path.join(this.opts.logDir, 'anifats-d.log');
+    const tail = (file, max) => {
+        try { return fs.readFileSync(file, 'utf8').split('\n').filter((l) => l).slice(-max); } catch (e) { return []; }
+    };
+    let lines = tail(f, EXPORT_LINES);
+    if (lines.length < EXPORT_LINES) lines = tail(f + '.1', EXPORT_LINES - lines.length).concat(lines);
+    // at most ~400 KB, the newest kept
+    for (let size = 0, i = lines.length - 1; i >= 0; i--) { size += lines[i].length + 1; if (size > 400000) { lines = lines.slice(i + 1); break; } }
+    const head = ['AniFats log, anifats-d ' + VERSION + ', exported ' + new Date().toISOString() + ' (times in UTC), ' + lines.length + ' lines', ''];
+    const old = this.pasted;
+    return this.ask({ op: 'paste', site: this.cfg.pasteSite, text: head.concat(lines).join('\n') + '\n' }).then((a) => {
+        this.exporting = false;
+        this.pasted = a.url;
+        this.log('log exported: ' + a.url);
+        this.broadcast({ ev: 'log_export', url: a.url, lines: lines.length });
+        if (old && old !== a.url) this.ask({ op: 'unpaste', url: old }).catch(() => {});
+    }, (e) => {
+        this.exporting = false;
+        this.log('log export: ' + e.message);
+        this.broadcast({ ev: 'log_export', error: 'The log could not be uploaded: ' + e.message });
+    });
+};
+// Delete: the last export off the paste site
+Daemon.prototype.unpaste = function () {
+    const u = this.pasted;
+    if (!u) return this.broadcast({ ev: 'log_export', deleted: true });
+    return this.ask({ op: 'unpaste', url: u }).then(() => {
+        if (this.pasted === u) this.pasted = null;
+        this.log('log export deleted: ' + u);
+        this.broadcast({ ev: 'log_export', deleted: true });
+    }, (e) => this.broadcast({ ev: 'log_export', url: u, error: 'It could not be deleted: ' + e.message }));
 };
 
 // ' (state, at N ms, on <sound file>, buffering...)': where the play is, for the log

@@ -58,6 +58,8 @@ function StandIn(opts) {
     this.held = [];
     this.sig = 'ok1';       // the signature the file server takes; a change makes the old addresses run out
     this.refused = 0;
+    this.pastes = {};       // the paste site's texts, by id
+    this.pasteN = 0;
 }
 StandIn.prototype.letGo = function () { const h = this.held; this.held = []; this.holdAt = null; h.forEach((f) => f()); };
 StandIn.prototype.start = function () {
@@ -76,6 +78,23 @@ StandIn.prototype.answer = function (req, res) {
     const u = new (require('url').URL)(req.url, at);
     const p = u.pathname;
     this.hits.push(p);
+    // a paste site (paste.rs's way): POST the text -> 201 and its link; DELETE the link -> 200
+    if (p === '/paste/' && req.method === 'POST') {
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+            const id = 'p' + (++this.pasteN);
+            this.pastes[id] = Buffer.concat(chunks).toString('utf8');
+            res.writeHead(201, { 'Content-Type': 'text/plain' });
+            res.end(at + 'paste/' + id);
+        });
+        return undefined;
+    }
+    if (/^\/paste\/p\d+$/.test(p) && req.method === 'DELETE') {
+        const had = delete this.pastes[p.slice(7)];
+        res.writeHead(had ? 200 : 404);
+        return res.end(had ? 'deleted' : 'none');
+    }
     const shows = o.shows || {};
     const tiles = Object.keys(shows).map((s) => tile(s, shows[s].title, at + 'img/poster.jpg'));
     if (p === '/anime/' || /^\/anime\/page\/\d+\/$/.test(p)) {

@@ -2,6 +2,7 @@
 const mgu = require('./kit/mgu');
 const { setImage } = require('./kit/record');
 const { Ctl, SOCKET } = require('./afd');
+const qr = require('./kit/qr');
 
 const fs = require('fs');
 
@@ -54,6 +55,7 @@ mgu.run({
         let upNext = null;                 // {at: when the next episode starts, ep}
         let cc = true;                     // the subtitles shown (the player's CC button)
         let logLines = null, logAsked = 0; // the service's log (the Log page), newest first
+        let exp = null;                    // the log's export: {busy} | {url, lines} | {error, url?} (the QR panel)
         let restarting = 0;                // when Refresh asked anifats-d to start again (0: not)
         let refreshArm = 0;                // Refresh's first tap: a second one within 3 s does it
         // scrolling: per page key, {y (shown), to (wanted), max}
@@ -127,7 +129,7 @@ mgu.run({
             thumbOrder.length = 0;
             nextImg = 8;
             listKey = 'list:update';
-            genres = null; genre = null; show = null; logLines = null; upNext = null;
+            genres = null; genre = null; show = null; logLines = null; upNext = null; exp = null;
             play = { state: 'idle', pct: 0, title: '', elapsed: 0, total: 0, error: null, buffering: false };
             mode = 'update';
             status = '';
@@ -135,6 +137,38 @@ mgu.run({
             restarting = now();
             if (connected) ctl.send({ cmd: 'restart' });
             changed();
+        }
+        function exportLog() {
+            if (!connected || (exp && exp.busy)) return;
+            exp = { busy: true, at: now() };
+            ctl.send({ cmd: 'export_log' });
+            changed();
+        }
+        // the export over the log: the link as a QR code for the phone, Delete, Close
+        function drawExport(cv) {
+            const x = X0, y = TOP + 4, w = W - X0 - 40, h = H - TOP - 20;
+            cv.roundRect(x, y, w, h, 16, PANEL);
+            if (exp.busy) {
+                spinner(cv, x + 50, y + 60, 24);
+                cv.text('Uploading the log to paste.rs...', x + 92, y + 68, 22, TXT, LIT);
+                if (now() - exp.at > 40000) exp = { error: 'The upload took too long' };
+                return;
+            }
+            if (exp.url) {
+                const side = qr.draw(cv, exp.url, x + 24, y + 12, 9);
+                const tx = x + side + 60;
+                cv.text('Scan with your phone', tx, y + 52, 28, TXT, BOLD);
+                cv.text('It opens the log (' + (exp.lines || 0) + ' lines) as a text file.', tx, y + 92, 20, DIM, LIT);
+                cv.text(exp.url, tx, y + 132, 22, PINK, LIT);
+                cv.text('Anyone with this link can read the log until you delete it.', tx, y + 172, 18, FAINT, LIT);
+                if (exp.error) cv.text(fit(cv, exp.error, 18, w - side - 100), tx, y + 204, 18, WARN, LIT);
+                button(cv, tx, y + h - 78, 240, 52, 'Delete from paste.rs', () => { exp.error = null; ctl.send({ cmd: 'unpaste' }); changed(); }, 'export:delete');
+                button(cv, tx + 256, y + h - 78, 140, 52, 'Close', () => { exp = null; changed(); }, 'export:close');
+                return;
+            }
+            cv.text(exp.deleted ? 'The log was deleted from paste.rs.' : fit(cv, exp.error || 'The upload failed', 22, w - 80), x + 32, y + 68, 22, exp.deleted ? TXT : WARN, LIT);
+            if (!exp.deleted) button(cv, x + 32, y + 100, 160, 52, 'Try again', () => exportLog(), 'export:again');
+            button(cv, x + (exp.deleted ? 32 : 208), y + 100, 140, 52, 'Close', () => { exp = null; changed(); }, 'export:close');
         }
         function askLog() { if (connected) { logAsked = now(); ctl.send({ cmd: 'log', lines: 400 }); } }
         function openGenre(g) {
@@ -296,6 +330,13 @@ mgu.run({
                 if (play.ep && m.id === play.ep.id && Array.isArray(m.cues)) { play.subs = m.cues; play.subsLabel = m.label || 'Subtitles'; changed(); }
                 return;
             }
+            if (m.ev === 'log_export') {
+                if (m.deleted) exp = { deleted: true };
+                else if (m.url) exp = { url: String(m.url).slice(0, 60), lines: m.lines || (exp && exp.lines) || 0, error: m.error || null };
+                else exp = { error: m.error || 'The upload failed' };
+                if (mode === 'log') changed();
+                return;
+            }
             if (m.ev === 'log') {
                 logLines = Array.isArray(m.lines) ? m.lines.slice().reverse() : [];
                 if (mode === 'log') changed();
@@ -452,7 +493,9 @@ mgu.run({
         // the service's log, newest first: the time (UTC, as the file has it) and the line, wrapped
         const LOGSZ = 15, LOGLH = 21;
         function drawLog(cv) {
-            button(cv, W - 380, 24, 150, 36, 'Refresh', () => askLog(), 'log:refresh');
+            button(cv, W - 540, 24, 150, 36, 'Export', () => exportLog(), 'log:export', { accent: true });
+            button(cv, W - 380, 24, 150, 36, 'Reload', () => askLog(), 'log:refresh');
+            if (exp) { drawExport(cv); return; }
             if (!logLines) { spinner(cv, X0 + 26, TOP + 40, 22); if (now() - logAsked > 3000) askLog(); return; }
             if (!logLines.length) { cv.text('The log is empty.', X0, TOP + 40, 20, DIM, LIT); return; }
             const rows = [];
