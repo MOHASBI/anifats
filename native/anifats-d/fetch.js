@@ -262,6 +262,13 @@ function freeKiB(dir) {
     } catch (e) { return null; }
 }
 
+// a transfer that brings no byte for this long is cut and asked for again from where it stopped (some
+// servers leave a connection hanging: one held an episode at its first 12 s for a minute)
+const STALL_MS = 10000;
+// the internet gone: how long a fetch waits for it, before the play has started and once it is on
+const GIVE_UP_START = 40000, GIVE_UP_ON = 15 * 60000;
+const linkFor = (q, sink, emit) => new net.Link(emit, () => q.giveUpMs || (sink.maxMs >= 6000 ? GIVE_UP_ON : GIVE_UP_START));
+
 // One playlist's segments, in order, a few downloads ahead. role: 'video' (with the sound inside unless
 // it is its own playlist) or 'audio'.
 function Reader(pl, role, sink, o) {
@@ -285,7 +292,7 @@ function Reader(pl, role, sink, o) {
 // a segment (or its byte range). Some servers (megavid) cut a transfer after about 8 s: the rest is asked
 // for from where it stopped, as long as each try brings bytes.
 Reader.prototype.body = async function (u, range, maxBytes) {
-    const opts = { lookup: this.o.lookup, timeoutMs: 60000, maxBytes: maxBytes, headers: this.o.headers || {} };
+    const opts = { lookup: this.o.lookup, timeoutMs: 60000, stallMs: this.o.stallMs || STALL_MS, resume: true, maxBytes: maxBytes, headers: this.o.headers || {} };
     const parts = [];
     let got = 0, total = range ? range.length : null;
     for (let cut = 0; ; cut++) {
@@ -293,7 +300,7 @@ Reader.prototype.body = async function (u, range, maxBytes) {
         const want = got ? { offset: from, length: total - got } : range;
         let r;
         try {
-            r = await net.fetchBody(u, Object.assign({ range: want }, opts), got ? 2 : 4);
+            r = await this.o.link.keep(() => net.fetchBody(u, Object.assign({ range: want }, opts), got ? 2 : 4));
         } catch (e) {
             const pt = e.partial;
             const okStatus = pt && (pt.status === 206 || (pt.status === 200 && !got && !range));
@@ -302,6 +309,8 @@ Reader.prototype.body = async function (u, range, maxBytes) {
             if (!total) throw e;
             parts.push(pt.body);
             got += pt.body.length;
+            this.o.link.cut(e.message);
+            if (got >= total) return Buffer.concat(parts);
             continue;
         }
         let body = r.body;
@@ -413,6 +422,20 @@ Heads.prototype.check = function () {
     this.emit({ ev: 'audio_head', ms: ms, file: name });
 };
 
+// the fetch fails for good: all the sound on disk as one last head, so what was fetched can be played
+Heads.prototype.last_ = function () {
+    const s = this.sink;
+    try {
+        if (s.afd === null || s.audioDone) return;
+        s.endSegment(false);
+        this.emit({ ev: 'video', ms: s.maxMs });
+        if (s.audioMsOnDisk() < this.last + 2000) return;
+        const name = this.n ? 'audio.head-' + (this.n + 1) + '.m4a' : 'audio.head.m4a';
+        const ms = s.writeHead(name);
+        if (ms) { this.n++; this.last = ms; this.emit({ ev: 'audio_head', ms: ms, file: name }); }
+    } catch (e) { /* the heads before it stay */ }
+};
+
 // the range size: 2 MiB, or the tests' smaller one
 const chunkOf = (q) => (q.chunk >= 65536 && q.chunk <= (8 << 20) ? Math.floor(q.chunk) : CHUNK);
 
@@ -436,31 +459,39 @@ async function open(url, lookup, ch) {
 // f: {url, first, total} from open(); refresh() -> a new address of the same file (a signed one runs out)
 async function fetchMp4(q, f, emit, lookup, refresh) {
     const CH = chunkOf(q);
+    const sink = new Sink(q.dir, q.title);
+    const link = linkFor(q, sink, emit);
     let url = f.url, renewing = null, renewed = 0;
     const total = f.total;
     const renew = () => {
         if (!renewing) {
             if (!refresh || renewed >= 5) return Promise.reject(new Error('the video\'s address ran out'));
             renewed++;
-            renewing = refresh().then((u) => { url = u; renewing = null; emit({ ev: 'renewed' }); }, (e) => { renewing = null; throw e; });
+            renewing = link.keep(refresh).then((u) => { url = u; renewing = null; emit({ ev: 'renewed' }); }, (e) => { renewing = null; throw e; });
         }
         return renewing;
     };
     // a range, whole: a server may answer less than asked, the rest is asked again
     const read = async (off, len) => {
         const parts = [];
-        let got = 0;
+        let got = 0, cuts = 0;
         while (got < len) {
             let r;
             if (renewing) await renewing;
             const used = url;
             try {
-                r = await net.fetchBody(used, { lookup: lookup, timeoutMs: 60000, maxBytes: len - got + 65536, range: { offset: off + got, length: len - got } }, 4);
+                r = await link.keep(() => net.fetchBody(used, { lookup: lookup, timeoutMs: 60000, stallMs: q.stallMs || STALL_MS, resume: true, maxBytes: len - got + 65536, range: { offset: off + got, length: len - got } }, 4));
             } catch (e) {
-                // run out: renewed once for all the ranges under way (one that set out with the old
-                // address just asks again with the new one)
-                if (/^HTTP (401|403|410)$/.test(e.message) && refresh) { if (url === used) await renew(); continue; }
-                throw e;
+                // cut or stalled partway: what came is kept, the rest asked for again
+                if (e.partial && e.partial.status === 206 && e.partial.body.length && (cuts += 1) <= 40) {
+                    link.cut(e.message);
+                    r = { status: 206, headers: e.partial.headers, body: e.partial.body };
+                } else if (/^HTTP (401|403|410)$/.test(e.message) && refresh) {
+                    // run out: renewed once for all the ranges under way (one that set out with the old
+                    // address just asks again with the new one)
+                    if (url === used) await renew();
+                    continue;
+                } else throw e;
             }
             const cr = /bytes\s+([0-9]+)-([0-9]+)\/([0-9]+)/.exec(String(r.headers['content-range'] || ''));
             let body = r.body;
@@ -485,7 +516,6 @@ async function fetchMp4(q, f, emit, lookup, refresh) {
         if (free !== null && free < need + 65536) throw unplayable('Not enough free space on the head unit: this episode needs about ' + Math.ceil(need / 1024) + ' MB, ' + Math.floor(free / 1024) + ' MB are free.');
     }
     emit(plan);
-    const sink = new Sink(q.dir, q.title);
     let saidNoAudio = false;
     if (!movie.hasAudio) { sink.mode = 'none'; saidNoAudio = true; emit({ ev: 'audio_none' }); }
     const reader = movie.reader({
@@ -522,14 +552,16 @@ async function fetchMp4(q, f, emit, lookup, refresh) {
             if (!jobs[j]) { jobs[j] = read(offs[j], Math.min(CH, end - offs[j])); jobs[j].catch(() => {}); }
         }
     };
-    for (let i = 0; i < offs.length; i++) {
-        ahead(i);
-        const data = await jobs[i];
-        delete jobs[i];
-        reader.push(data, offs[i]);
-        pos = offs[i] + data.length;
-        after(pos);
-    }
+    try {
+        for (let i = 0; i < offs.length; i++) {
+            ahead(i);
+            const data = await jobs[i];
+            delete jobs[i];
+            reader.push(data, offs[i]);
+            pos = offs[i] + data.length;
+            after(pos);
+        }
+    } catch (e) { heads.last_(); throw e; }
     const out = sink.finish();
     if (out.audioMs > 0) emit({ ev: 'audio_ready' });
     emit(Object.assign({ ev: 'done', audio: out.audioMs > 0 }, out));
@@ -639,6 +671,7 @@ async function fetchHls(q, emit, lookup) {
     }
     emit(plan);
     const sink = new Sink(q.dir, q.title);
+    const link = linkFor(q, sink, emit);
     if (audio) sink.mode = 'separate';
     const total = (q.limit ? Math.min(q.limit, video.segments.length) : video.segments.length) + (audio ? (q.limit ? Math.min(q.limit, audio.segments.length) : audio.segments.length) : 0);
     let done = 0, said = -1;
@@ -649,8 +682,9 @@ async function fetchHls(q, emit, lookup) {
     };
     // the sound heads (Heads): the play starts on the first, the daemon hops on to longer ones
     const heads = new Heads(sink, Math.round((audio ? audio.duration : video.duration) * 1000), emit);
-    const vR = new Reader(video, 'video', sink, { lookup: lookup, headers: headers });
-    const aR = audio ? new Reader(audio, 'audio', sink, { lookup: lookup, headers: headers }) : null;
+    const ro = { lookup: lookup, headers: headers, link: link, stallMs: q.stallMs };
+    const vR = new Reader(video, 'video', sink, ro);
+    const aR = audio ? new Reader(audio, 'audio', sink, ro) : null;
     let saidNoAudio = false, fullSaid = false;
     // what the daemon gets after every segment: how much picture is on disk, the sound head as it
     // grows ready, the sound whole or absent
@@ -670,7 +704,7 @@ async function fetchHls(q, emit, lookup) {
         if (sink.finishAudio() > 0) { fullSaid = true; emit({ ev: 'audio_ready' }); }
     }) : Promise.resolve();
     const videoP = vR.run(q.limit, onSeg(vR));
-    await Promise.all([audioP, videoP]);
+    try { await Promise.all([audioP, videoP]); } catch (e) { heads.last_(); throw e; }
     const out = sink.finish();
     if (!fullSaid && out.audioMs > 0) emit({ ev: 'audio_ready' });
     emit(Object.assign({ ev: 'done', audio: out.audioMs > 0 }, out));
@@ -693,6 +727,28 @@ function thumb(jpeg, w, h) {
 }
 
 const PASTE = 'https://paste.rs';   // where Export sends the log, unless config.json's pasteSite says
+
+// one upload -> its link; fails with a short reason (never the site's error page)
+async function paste(site, text, lookup) {
+    const r = await net.get(site, { method: 'POST', body: text, lookup: lookup, timeoutMs: 20000, maxBytes: 65536 });
+    const link = r.body.toString('utf8').trim();
+    if (r.status !== 201 && r.status !== 200 && r.status !== 206) throw new Error('HTTP ' + r.status);
+    if (!/^https?:\/\/[!-~]{1,100}$/.test(link) || link.indexOf(site.replace(/^https?:\/\//, '').split('/')[0]) < 0) throw new Error('no link in its answer');
+    return link;
+}
+// dpaste.com's way: a form; the text expires by itself after a day, and cannot be deleted before
+async function dpaste(site, text, lookup) {
+    let t = text;
+    if (t.length > 240000) t = t.slice(0, t.indexOf('\n') + 1) + t.slice(t.indexOf('\n', t.length - 239000) + 1);   // its size limit: the head line and the newest
+    const r = await net.get(site + '/api/v2/', {
+        method: 'POST', body: 'expiry_days=1&syntax=text&title=AniFats%20log&content=' + encodeURIComponent(t), lookup: lookup, timeoutMs: 25000, maxBytes: 65536,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+    });
+    const link = r.body.toString('utf8').trim().replace(/^"|"$/g, '');
+    if (r.status !== 201 && r.status !== 200) throw new Error('HTTP ' + r.status);
+    if (link.indexOf(site + '/') !== 0 || !/^[!-~]{1,100}$/.test(link)) throw new Error('no link in its answer');
+    return link + '.txt';
+}
 
 // one catalog per helper: the genre list is kept between requests
 let catalog = null;
@@ -718,11 +774,15 @@ async function answer(q) {
     if (q.op === 'paste') {
         // the log, to the paste site the owner chose (paste.rs: POST the text, the answer is its link)
         const site = String(q.site || PASTE).replace(/\/+$/, '') + '/';
-        const r = await net.get(site, { method: 'POST', body: String(q.text || ''), lookup: lookup, timeoutMs: 30000, maxBytes: 4096 });
-        const link = r.body.toString('utf8').trim();
-        if (r.status !== 201 && r.status !== 200 && r.status !== 206) throw new Error('the paste site said HTTP ' + r.status + (link ? ': ' + link.slice(0, 80) : ''));
-        if (!/^https?:\/\/[!-~]{1,100}$/.test(link) || link.indexOf(site.replace(/^https?:\/\//, '').split('/')[0]) < 0) throw new Error('the paste site gave no link');
-        return { url: link };
+        // it fails at times: once more, then the fallback the daemon names (none for a site of the owner's own)
+        const text = String(q.text || ''), host = (s) => s.replace(/^https?:\/\//, '').split('/')[0];
+        let why = '';
+        for (let i = 0; i < 2; i++) {
+            if (i) await new Promise((r) => setTimeout(r, 1500));
+            try { return { url: await paste(site, text, lookup), failed: why }; } catch (e) { why = host(site) + ': ' + e.message; }
+        }
+        if (!q.fallback) throw new Error(why);
+        try { return { url: await dpaste(String(q.fallback), text, lookup), keeps: '1 day', failed: why }; } catch (e) { throw new Error(why + '; ' + host(q.fallback) + ': ' + e.message); }
     }
     if (q.op === 'unpaste') {
         const r = await net.get(String(q.url), { method: 'DELETE', lookup: lookup, timeoutMs: 15000, maxBytes: 4096 });

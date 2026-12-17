@@ -129,6 +129,128 @@ async function main() {
     await sleep(50);
     assert.ok(c.indexOf('play audio.m4a') >= 0, c.join());
 
+    const PLAY = 'PLAYER_STATE_PLAY', PAUSE = 'PLAYER_STATE_PAUSE', STOP = 'PLAYER_STATE_STOP';
+    const count = (x) => c.filter((y) => y === x).length;
+    // 8. paused in the app, the car player plays on by itself 6 s later (the sound ran on under a paused
+    //    picture): PAUSE again, still paused; a PLAY after it took that one is followed, picture and sound
+    c = [];
+    d = playing(c);
+    d.onPlayerState(PLAY);
+    d.pause();
+    d.onPlayerState(PAUSE);
+    d.quietUntil = 0;
+    d.onPlayerState(PLAY);
+    assert.strictEqual(d.state, 'paused');
+    assert.strictEqual(count('button PAUSE'), 1, c.join());     // (the app's own goes past the stand-in)
+    d.onPlayerState(PLAY);
+    assert.strictEqual(d.state, 'paused', 'the same PLAY reported twice is nobody\'s');
+    d.onPlayerState(PAUSE);
+    await sleep(1700);
+    assert.strictEqual(count('button STOP'), 0, 'it took the PAUSE');
+    d.onPlayerState(PLAY);
+    assert.strictEqual(d.state, 'playing', 'someone pressed play in the car');
+    assert.ok(c.indexOf('dec resume') > c.lastIndexOf('dec pause') && !d.audio.paused, c.join());
+
+    // 9. it does not take the second PAUSE: STOP, so it is silent; the resume plays the file again there
+    c = [];
+    d = playing(c);
+    d.pause();
+    d.quietUntil = 0;
+    d.onPlayerState(PAUSE);
+    d.onPlayerState(PLAY);
+    d.audio._note(11000, 120000, true);
+    await sleep(1700);
+    assert.strictEqual(count('button STOP'), 1, c.join());
+    assert.strictEqual(d.state, 'paused');
+    d.onPlayerState(STOP);
+    d.audio._note(0, 120000, true);
+    assert.strictEqual(d.position(), 11000, 'a stopped player\'s 0 is not our place');
+    d.resume();
+    await sleep(50);
+    assert.ok(c.indexOf('play audio.head.m4a') >= 0 && c.indexOf('seek 11000') >= 0, c.join());
+
+    // 10. a PLAY still on its way when the app pauses: nothing pressed
+    c = [];
+    d = playing(c);
+    d.pause();
+    d.onPlayerState(PLAY);
+    d.onPlayerState(PAUSE);
+    await sleep(2800);
+    assert.strictEqual(count('button PAUSE'), 0, c.join());
+
+    // 11. the car player stopped while paused (the phone took it): the resume plays the file again there
+    c = [];
+    d = playing(c);
+    d.pause();
+    d.quietUntil = 0;
+    d.onPlayerState(STOP);
+    assert.strictEqual(d.playerStopped, true);
+    d.resume();
+    await sleep(50);
+    assert.ok(c.indexOf('play audio.head.m4a') >= 0, c.join());
+
+    // 12. waiting past the head, a late time from the car player: the play stays where it was asked to be;
+    //     back inside the sound there is: on from there at once
+    c = [];
+    d = playing(c);
+    d.seek(50000);
+    assert.strictEqual(d.headWait, true);
+    d.audio._note(4212, 120000, true);
+    assert.strictEqual(d.position(), 50000);
+    d.seek(20000);
+    await sleep(50);
+    assert.strictEqual(d.headWait, false);
+    assert.ok(c.indexOf('play audio.head.m4a') >= 0 && c.indexOf('seek 20000') >= 0, c.join());
+    assert.strictEqual(d.buffering, false);
+
+    // 13. a seek, and a pause, in the middle of a switch of the sound file: both done after it
+    c = [];
+    d = playing(c);
+    d.nextHead = { file: 'audio.head-2.m4a', ms: 58000 };
+    let go = null;
+    d.audio.replay = (f) => { c.push('replay ' + path.basename(f)); return new Promise((r) => { go = r; }); };
+    d.hopHead('live');
+    d.seek(40000);
+    d.pause();
+    go();
+    await sleep(50);
+    assert.ok(c.lastIndexOf('seek 40000') > c.findIndex((x) => /^seek 10/.test(x)), c.join());
+    assert.strictEqual(d.state, 'paused');
+    assert.ok(c.lastIndexOf('button PAUSE') > c.indexOf('replay audio.head-2.m4a'), 'the new file is paused: ' + c.join());
+    assert.strictEqual(d.position(), 40000);
+
+    // 14. a seek while the episode is still loading is done once it plays
+    c = [];
+    d = playing(c);
+    d.state = 'preparing'; d.started = false; d.fetchedMs = 0;
+    d._spawnDec = () => {};
+    d.seek(20000);
+    assert.strictEqual(c.join(), '');
+    d.fetchedMs = 60000;
+    d.checkGate();
+    await sleep(50);
+    assert.strictEqual(d.state, 'playing');
+    assert.ok(c.indexOf('seek 20000') > c.indexOf('play audio.head.m4a') && d.position() >= 20000, c.join());
+
+    // 15. the fetch failed for good: the play goes on with what is there, and ends with the reason
+    c = [];
+    d = playing(c);
+    d.fetch = null; d.fetchError = 'no internet';
+    d.checkBuffering();
+    assert.strictEqual(d.state, 'playing');
+    d.audio._note(29000, 120000);
+    d.onPlayerState(STOP);
+    assert.strictEqual(d.state, 'error');
+    assert.strictEqual(d.error, 'no internet');
+
+    // 16. the car player away for a moment ("Service unavailable"): asked again, until it plays
+    c = [];
+    d = playing(c);
+    let n = 0;
+    d.audio.play = async () => { if (++n < 3) throw new Error('the car player is not available'); return 'car'; };
+    assert.strictEqual(await d.startAudio('/x/audio.head.m4a'), 'car');
+    assert.strictEqual(n, 3);
+
     // the log has the car's states with where the play stood
     assert.ok(/car player: PLAYER_STATE_STOP \(playing, at 1\d\d\d\d ms, on audio\.head\.m4a \(30 s\), 60 s fetched/.test(log()), log());
     console.log('test_car ok');

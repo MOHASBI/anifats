@@ -50,6 +50,7 @@ async function main() {
     const quiet = { info() {}, warn() {}, error(a, b) { console.error('app:', a, b || ''); }, debug() {} };
     const say = console.log;
     console.log = () => {};                       // the stand-in prints each ui call
+    process.env.ANIFATS_VIDEO = path.join(WORK, 'video');
     const { headUnit } = require(path.join(ROOT, 'kit', 'tools', 'hu-stub.js'));
     const shotDir = process.env.ANIFATS_SHOTS;
     let shot = null;
@@ -61,11 +62,14 @@ async function main() {
         if (shot && typeof shot.png === 'function') fs.writeFileSync(path.join(shotDir, name + '.png'), shot.png());
     };
     fs.mkdirSync(path.join(WORK, 'data'));
-    let texts = [], cv = null;
+    let texts = [], cv = null, onScreen = false, box = null;
     const canvas = hu.ctx.canvas;
     hu.ctx.canvas = (w, h) => {
         cv = canvas(w, h);
         cv.own = true;                            // as where mgu-render shows the page: its targets are live
+        cv.place = onScreen ? { x: 0, y: 0, w: 1920, h: 720, scale: 1.2, ox: 0, oy: 0, full: true } : null;
+        cv.extra = onScreen ? 80 : 0;
+        cv.video = (id, x, y, w, h) => { box = [x, y, w, h]; return cv; };
         if (!cv.text.spy) {
             const text = cv.text;
             cv.text = function (s) { texts.push(String(s)); return text.apply(this, arguments); };
@@ -136,6 +140,33 @@ async function main() {
         await tap('pl:back');
         await shows_('the show after the player', has('Play E1'));
 
+        // the bar under the page (-10 s, Play, +10 s) is gone on every page where the kit runs the screen
+        assert.deepStrictEqual(Array.from(hu.ctx.display.ownHidden).sort(), ['BTN_PLAY', 'BTN_PP', 'BTN_RW']);
+        // Full screen: the picture as wide as the 1920 x 720 screen, its top and bottom cut; kept for the next time
+        await tap('play:latest');
+        await played(4);
+        await shows_('the refusal again', has('Try the sub'));
+        fs.writeFileSync(process.env.ANIFATS_VIDEO, 'x');
+        hu.ctx.display.gpu = { ready: true, native: true, touch: true, screen: { w: 1920, h: 720 }, video() {}, dropVideo() {}, show() {}, claim() {}, frame() {}, place() {} };
+        onScreen = true;
+        assert.deepStrictEqual([hu.ctx.display.ownable(), hu.ctx.display.buttons().length, hu.ctx.display.barH()], [true, 0, 0], 'no bar under the page');
+        d.broadcast({ ev: 'state', state: 'playing', pct: 50 });
+        await shows_('the player over the picture', has('Full screen'));
+        assert.deepStrictEqual(box, [320, 0, 1280, 720]);
+        await tap('pl:full');
+        await shows_('full screen', has('Fit picture'));
+        assert.deepStrictEqual(box, [0, -180, 1920, 1080]);
+        assert.strictEqual(hu.ctx.settings.get('fullScreen'), true);
+        d.broadcast({ ev: 'net', down: 'no internet' });
+        d.broadcast({ ev: 'state', state: 'playing', pct: 50, buffering: true });
+        await shows_('the lost connection', has('No connection, waiting for it to come back...'));
+        await tap('pl:full');
+        await shows_('the whole picture again', has('Full screen'));
+        onScreen = false;
+        hu.ctx.display.gpu = null;
+        await tap('pl:back');
+        await shows_('the show after the player', has('Play E1'));
+
         // ---- Genres, and one genre's shows
         await tap('rail:genres');
         t = await shows_('the genres', (x) => has('Slice of Life')(x) && has('Action')(x));
@@ -175,7 +206,7 @@ async function main() {
         assert.ok(/^AniFats log, anifats-d /.test(text) && /app: play/.test(text), text.slice(0, 300));
         await snap('export');
         await tap('export:delete');
-        await shows_('the paste deleted', has('The log was deleted from paste.rs.'));
+        await shows_('the paste deleted', has('The uploaded log was deleted.'));
         assert.strictEqual(Object.keys(si.pastes).length, 0);
         await tap('export:close');
         await tap('log:refresh');

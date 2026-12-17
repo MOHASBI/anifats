@@ -99,12 +99,14 @@ Audio.prototype.sample = function () {
     return { elapsed: Math.max(0, Math.round(this.elapsed)), mono: this.anchorMono, total: this.total || 0, paused: this.paused, mode: this.mode };
 };
 
-Audio.prototype._note = function (elapsed, total) {
+// car: the car player's own report, not a place we set ourselves
+Audio.prototype._note = function (elapsed, total, car) {
+    const was = this.elapsed;
     this.elapsed = elapsed;
     if (total) this.total = total;
     this.anchorMono = monoMs();
     if (this.tickWaiter) { const w = this.tickWaiter; this.tickWaiter = null; w(); }
-    if (this.onTick) { try { this.onTick(elapsed, total); } catch (e) { this.log('someip handler: ' + (e && e.stack || e)); } }
+    if (this.onTick) { try { this.onTick(elapsed, total, !!car, was); } catch (e) { this.log('someip handler: ' + (e && e.stack || e)); } }
 };
 
 // -> {CommandControl, MediaPlayer}: each from the first source that has it; once per daemon
@@ -171,7 +173,7 @@ Audio.prototype.init = async function () {
     const self = this;
     const safe = (fn) => (v) => { try { fn(v); } catch (e) { self.log('someip handler: ' + (e && e.stack || e)); } };
     mp.subscribe({ name: 'playerState', onReceive: safe((v) => { if (self.onState) self.onState(v); }) });
-    mp.subscribe({ name: 'currentItemTime', onReceive: safe((v) => { if (v && typeof v.elapsed === 'number') self._note(v.elapsed, v.total || 0); }) });
+    mp.subscribe({ name: 'currentItemTime', onReceive: safe((v) => { if (v && typeof v.elapsed === 'number') self._note(v.elapsed, v.total || 0, true); }) });
     mp.subscribe({ name: 'playbackErrorEvent', onReceive: safe((v) => { if (self.onError) self.onError(v); }) });
     this.cc = cc;
     this.mp = mp;
@@ -194,7 +196,7 @@ Audio.prototype.dropLeftovers = async function () {
     return ours.length;
 };
 
-// connect + playFile. The daemon retries once around it (startAudio), after a release.
+// connect + playFile. The daemon retries around it (startAudio), after a release.
 Audio.prototype.play = async function (file) {
     await this.stop();
     this.file = file;
@@ -212,6 +214,8 @@ Audio.prototype.play = async function (file) {
         this.cc = null;
         this.mp = null;
         this.connId = null;
+        // on the car there is no other way to make a sound: the daemon tries again (startAudio)
+        if (fs.existsSync(SOMEIP)) throw new Error('the car player is not available (' + e.message + ')');
     }
     if (process.env.ANIFATS_SILENT === '1') this.mode = 'clock';   // the tests: nothing is played aloud
     else this._spawnLocal(file, 0);

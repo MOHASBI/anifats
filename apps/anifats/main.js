@@ -6,7 +6,8 @@ const qr = require('./kit/qr');
 
 const fs = require('fs');
 
-const W = 1600, H = 520;
+const W = 1600, PAGE_H = 520;
+let H = PAGE_H;                  // the page's height: down to the screen's bottom where the kit runs the screen
 const VID = 1, VPATH = process.env.ANIFATS_VIDEO || '/dev/shm/mgu-video-vidfats';
 const LIT = { literal: true }, BOLD = { literal: true, font: 'bold' };
 
@@ -54,6 +55,7 @@ mgu.run({
         let controlsUntil = 0;             // the player's controls show until then (a tap shows them again)
         let upNext = null;                 // {at: when the next episode starts, ep}
         let cc = true;                     // the subtitles shown (the player's CC button)
+        let full = !!(ctx.settings && ctx.settings.get('fullScreen'));   // the picture over the whole screen (cropped), kept
         let logLines = null, logAsked = 0; // the service's log (the Log page), newest first
         let exp = null;                    // the log's export: {busy} | {url, lines} | {error, url?} (the QR panel)
         let restarting = 0;                // when Refresh asked anifats-d to start again (0: not)
@@ -150,8 +152,8 @@ mgu.run({
             cv.roundRect(x, y, w, h, 16, PANEL);
             if (exp.busy) {
                 spinner(cv, x + 50, y + 60, 24);
-                cv.text('Uploading the log to paste.rs...', x + 92, y + 68, 22, TXT, LIT);
-                if (now() - exp.at > 40000) exp = { error: 'The upload took too long' };
+                cv.text('Uploading the log...', x + 92, y + 68, 22, TXT, LIT);
+                if (now() - exp.at > 90000) exp = { error: 'The upload took too long' };
                 return;
             }
             if (exp.url) {
@@ -160,13 +162,13 @@ mgu.run({
                 cv.text('Scan with your phone', tx, y + 52, 28, TXT, BOLD);
                 cv.text('It opens the log (' + (exp.lines || 0) + ' lines) as a text file.', tx, y + 92, 20, DIM, LIT);
                 cv.text(exp.url, tx, y + 132, 22, PINK, LIT);
-                cv.text('Anyone with this link can read the log until you delete it.', tx, y + 172, 18, FAINT, LIT);
+                cv.text(exp.keeps ? 'Anyone with this link can read the log. It is deleted by itself after ' + exp.keeps + '.' : 'Anyone with this link can read the log until you delete it.', tx, y + 172, 18, FAINT, LIT);
                 if (exp.error) cv.text(fit(cv, exp.error, 18, w - side - 100), tx, y + 204, 18, WARN, LIT);
-                button(cv, tx, y + h - 78, 240, 52, 'Delete from paste.rs', () => { exp.error = null; ctl.send({ cmd: 'unpaste' }); changed(); }, 'export:delete');
-                button(cv, tx + 256, y + h - 78, 140, 52, 'Close', () => { exp = null; changed(); }, 'export:close');
+                if (!exp.keeps) button(cv, tx, y + h - 78, 240, 52, 'Delete the upload', () => { exp.error = null; ctl.send({ cmd: 'unpaste' }); changed(); }, 'export:delete');
+                button(cv, exp.keeps ? tx : tx + 256, y + h - 78, 140, 52, 'Close', () => { exp = null; changed(); }, 'export:close');
                 return;
             }
-            cv.text(exp.deleted ? 'The log was deleted from paste.rs.' : fit(cv, exp.error || 'The upload failed', 22, w - 80), x + 32, y + 68, 22, exp.deleted ? TXT : WARN, LIT);
+            cv.text(exp.deleted ? 'The uploaded log was deleted.' : fit(cv, exp.error || 'The upload failed', 22, w - 80), x + 32, y + 68, 22, exp.deleted ? TXT : WARN, LIT);
             if (!exp.deleted) button(cv, x + 32, y + 100, 160, 52, 'Try again', () => exportLog(), 'export:again');
             button(cv, x + (exp.deleted ? 32 : 208), y + 100, 140, 52, 'Close', () => { exp = null; changed(); }, 'export:close');
         }
@@ -316,7 +318,7 @@ mgu.run({
                 if (m.audio) play.audio = m.audio;
                 if (m.asked) play.asked = m.asked;
                 if (m.skip !== undefined) play.skip = m.skip;
-                if (m.state === 'error') play.error = m.msg || play.error;
+                if (m.state === 'error') { play.error = m.msg || play.error; play.net = null; }
                 if (m.state === 'preparing' || m.state === 'playing' || m.state === 'paused') {
                     if (mode !== 'player' && (was === 'idle' || was === 'ended' || was === 'error') && play.ep) mode = 'player';
                 }
@@ -332,7 +334,7 @@ mgu.run({
             }
             if (m.ev === 'log_export') {
                 if (m.deleted) exp = { deleted: true };
-                else if (m.url) exp = { url: String(m.url).slice(0, 60), lines: m.lines || (exp && exp.lines) || 0, error: m.error || null };
+                else if (m.url) exp = { url: String(m.url).slice(0, 60), lines: m.lines || (exp && exp.lines) || 0, keeps: m.keeps || null, error: m.error || null };
                 else exp = { error: m.error || 'The upload failed' };
                 if (mode === 'log') changed();
                 return;
@@ -342,6 +344,7 @@ mgu.run({
                 if (mode === 'log') changed();
                 return;
             }
+            if (m.ev === 'net') { play.net = m.down || null; changed(); return; }      // the download waits for the internet
             if (m.ev === 'progress') { play.pct = m.pct || 0; dirty = true; return; }   // the download behind the play
             if (m.ev === 'time') { play.elapsed = m.elapsed || 0; play.total = m.total || play.total; dirty = true; return; }
             if (m.ev === 'ready') changed();
@@ -374,6 +377,9 @@ mgu.run({
 
         // ---------------------------------------------------------------- buttons
 
+        // the bar under the page: the player draws its own controls, and the other pages have no use for them
+        // (where the kit does not run the screen the HMI's own bar keeps them)
+        if (ctx.hideButton) ['BTN_PLAY', 'BTN_RW', 'BTN_PP'].forEach((b) => ctx.hideButton(b));
         ui.onClick('BTN_HOME', () => go('update'));
         ui.onClick('BTN_POPULAR', () => go('popular'));
         ui.onClick('BTN_AZ', () => go('title'));
@@ -683,8 +689,9 @@ mgu.run({
             if (videoOn) {
                 cv.clear('#000000');
                 // in screen pixels (the page's own are scaled and moved right of the back column and below the
-                // header): viddec's 16:9 frame as big as it goes, centred on the whole screen
-                const fw = 1920, fh = 1080, k = Math.min(pw / fw, ph / fh), vw = Math.round(fw * k), vh = Math.round(fh * k);
+                // header): viddec's 16:9 frame as big as it goes, centred on the whole screen; full screen: as
+                // wide as the screen, its top and bottom cut off
+                const fw = 1920, fh = 1080, k = Math[full ? 'max' : 'min'](pw / fw, ph / fh), vw = Math.round(fw * k), vh = Math.round(fh * k);
                 if (cv.place) cv.xf(1, 0, 0).fillRect(0, 0, pw, ph, '#000000');
                 cv.video(VID, Math.round((pw - vw) / 2), Math.round((ph - vh) / 2), vw, vh, 0);
                 if (cv.place) cv.xf();
@@ -695,10 +702,10 @@ mgu.run({
                 const x = play.show && play.show.poster ? X0 + 220 : X0;
                 cv.text(fit(cv, play.title || 'Player', 30, W - x - 40, BOLD), x, 80, 30, TXT, BOLD);
                 let line = 'Starting the picture...';
-                if (play.state === 'preparing') line = play.pct ? 'Loading the episode  ' + play.pct + '%' : 'Finding the episode...';
+                if (play.state === 'preparing') line = play.net ? 'No connection, waiting for it to come back...' : play.pct ? 'Loading the episode  ' + play.pct + '%' : 'Finding the episode...';
                 else if (play.state === 'error') line = play.error || 'Playback failed';
                 else if (play.state === 'ended') line = 'The episode is over';
-                else if (play.buffering) line = 'Buffering...';
+                else if (play.buffering) line = play.net ? 'No connection, waiting for it to come back...' : 'Buffering...';
                 else if (!videoOn) line = 'The picture needs mgu-render. The sound plays on.';
                 cv.text(fit(cv, line, 22, W - x - 40), x, 126, 22, play.state === 'error' ? WARN : '#dcd8f2', LIT);
                 if (play.audio && play.state !== 'error') {
@@ -739,7 +746,7 @@ mgu.run({
                 }
                 if (play.buffering || play.state === 'preparing') {
                     spinner(cv, W / 2, H / 2 - 30, 34);
-                    cv.text('Buffering...', W / 2, H / 2 + 34, 22, TXT, { literal: true, align: 'center' });
+                    cv.text(play.net ? 'No connection, waiting for it to come back...' : 'Buffering...', W / 2, H / 2 + 34, 22, TXT, { literal: true, align: 'center' });
                 }
             }
             const by = H - 108, bx = 40, bw = W - 80;
@@ -758,6 +765,12 @@ mgu.run({
             const y = H - 62;
             button(cv, 40, y, 130, 50, 'Back', leavePlayer, 'pl:back');
             if (play.subs) button(cv, 184, y, 96, 50, 'CC', () => { cc = !cc; controlsUntil = now() + 5000; changed(); }, 'pl:cc', { accent: cc, bold: true, dim: !cc });
+            if (videoOn) button(cv, play.subs ? 294 : 184, y, 156, 50, full ? 'Fit picture' : 'Full screen', () => {
+                full = !full;
+                if (ctx.settings) ctx.settings.set('fullScreen', full);
+                controlsUntil = now() + 5000;
+                changed();
+            }, 'pl:full', { accent: full });
             const mid = W / 2;
             button(cv, mid - 220, y, 120, 50, '-10 s', () => seekBy(-10000), 'pl:rw');
             button(cv, mid - 86, y, 172, 50, play.state === 'playing' ? 'Pause' : 'Play', playPause, 'pl:pp', { accent: true, bold: true });
@@ -828,7 +841,8 @@ mgu.run({
             dirty = false;
             busy = true;
             try {
-                const cv = ctx.canvas(W, H);
+                const cv = ctx.canvas(W, PAGE_H);
+                H = PAGE_H + (cv.extra || 0);
                 draw(cv);
                 await ui.image('VIEW_GFX', cv);
             } finally { busy = false; }

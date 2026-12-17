@@ -348,7 +348,7 @@ Anime.prototype.resolve = async function (episode, want, maxHeight) {
             const mv = megavidOf(page);
             if (mv) return await this._megavid(mv, want, sv.label);
             unread++;
-            tried.push(sv.label || 'player');
+            tried.push((sv.label || 'player') + await this._inner(page, sv.url));
         } catch (e) {
             failed = failed || e;
             tried.push((sv.label || 'player') + ' (' + e.message + ')');
@@ -359,7 +359,18 @@ Anime.prototype.resolve = async function (episode, want, maxHeight) {
         throw new Error(servers.length > 1 ? 'every server failed: ' + tried.join(', ') : failed.message);
     }
     throw noVideo(servers.length > 1 ? 'None of this episode\'s ' + servers.length + ' servers is one AniFats can read (' + tried.join(', ') + ')'
-        : 'The episode\'s player is not one AniFats can read');
+        : 'The episode\'s player is not one AniFats can read (' + tried[0].replace(/^player: /, '') + ')');
+};
+
+// the player behind a server AniFats cannot read: ': its host', and how it fails when it does, so the
+// message and the log say whether the player is down or only unknown
+Anime.prototype._inner = async function (page, base) {
+    const u = playerOf(page, base);
+    if (!u) return '';
+    const host = new URL(u).hostname;
+    if (host === new URL(base).hostname && host !== '127.0.0.1') return '';
+    try { await this.text(u, { Referer: base }); } catch (e) { return ': ' + host + ' is down, ' + e.message; }
+    return ': ' + host;
 };
 
 Anime.prototype._anihoshi = async function (src, want, maxHeight, label) {
