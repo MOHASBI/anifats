@@ -135,8 +135,31 @@ async function main() {
         t = await shows_('the grid again', (x) => has('New episodes')(x));
         await tap('tile:overgeared');
         await shows_('the show', has('Play E1'));
+        // Go to episode: the number typed, its name shown; one that is not there says the range
+        await tap('show:goto');
+        await shows_('the number pad', has('Go to episode'));
+        for (const k of ['4', '0']) await tap('pick:' + k);
+        await shows_('no episode 40', has('No episode 40. Episodes 1 to 30'));
+        await tap('pick:del');
+        await tap('pick:del');
+        await tap('pick:2');
+        t = await shows_('episode 2', has('The Blacksmith\'s Hammer   December 1, 2026'));
+        await tap('pick:7');
+        await shows_('episode 27', has('Play E27'));
+        await tap('pick:show');
+        await shows_('the list again', (x) => has('Play E1')(x) && !has('Show in list')(x));
+        const e27 = () => cv.targets.filter((x) => x.key === 'ep:overgeared-episode-27-english-subbed')[0];
+        await shows_('episode 27 in view, the list glided there', () => { const q = e27(); return q && q.y >= 84 && q.y + q.h <= 520; });
+        await snap('goto-list');
+        await tap('show:goto');
+        for (const k of ['1', '2']) await tap('pick:' + k);
+        await snap('goto');
+        await tap('pick:play');
+        assert.strictEqual((await played(3)).episode, 'overgeared-episode-12-english-subbed');
+        await tap('pl:back');
+        await shows_('the show after the player', has('Play E1'));
         await tap('play:latest');
-        assert.strictEqual((await played(3)).episode, 'overgeared-episode-30-english-subbed');
+        assert.strictEqual((await played(4)).episode, 'overgeared-episode-30-english-subbed');
         await tap('pl:back');
         await shows_('the show after the player', has('Play E1'));
 
@@ -144,7 +167,7 @@ async function main() {
         assert.deepStrictEqual(Array.from(hu.ctx.display.ownHidden).sort(), ['BTN_PLAY', 'BTN_PP', 'BTN_RW']);
         // Full screen: the picture as wide as the 1920 x 720 screen, its top and bottom cut; kept for the next time
         await tap('play:latest');
-        await played(4);
+        await played(5);
         await shows_('the refusal again', has('Try the sub'));
         fs.writeFileSync(process.env.ANIFATS_VIDEO, 'x');
         hu.ctx.display.gpu = { ready: true, native: true, touch: true, screen: { w: 1920, h: 720 }, video() {}, dropVideo() {}, show() {}, claim() {}, frame() {}, place() {} };

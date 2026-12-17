@@ -49,6 +49,8 @@ mgu.run({
         let lastQuery = '';
         // the show open: {id, title, poster, desc, status, genres, episodes, from, loading}
         let show = null;
+        let pick = null;                   // the show's number pad (Go to episode): {num: the digits typed}
+        let marked = null;                 // {id, until}: the episode the pad went to, ringed in the list a moment
         // what plays: {state, pct, title, elapsed, total, error, buffering, audio, asked, skip, show, ep, ...}
         let play = { state: 'idle', pct: 0, title: '', elapsed: 0, total: 0, error: null, buffering: false };
         let videoIno = null, videoOn = false;
@@ -191,6 +193,7 @@ mgu.run({
             changed();
         }
         function openShow(it) {
+            pick = null;
             show = { id: it.id, title: it.title || '', poster: it.poster || null, desc: '', status: it.status || '', genres: [], episodes: null, from: mode, loading: true };
             sc('show:' + it.id).to = 0;
             ctl.send({ cmd: 'series', id: it.id });
@@ -200,6 +203,7 @@ mgu.run({
         }
         function back() {
             if (mode === 'player') { leavePlayer(); return true; }
+            if (mode === 'show' && pick) { pick = null; changed(); return true; }
             if (mode === 'show' && show) { mode = show.from && show.from !== 'show' && show.from !== 'player' ? show.from : 'update'; if (mode === 'update' || mode === 'popular' || mode === 'title') listKey = 'list:' + mode; changed(); return true; }
             if (mode === 'genre') { go('genres'); return true; }
             if (mode === 'results') { go('search'); return true; }
@@ -634,7 +638,9 @@ mgu.run({
                 const first = eps[0], latest = eps[eps.length - 1];
                 button(cv, x, y0 + 188, 230, 56, 'Play E' + (first.label || first.n), () => playEpisode(first), 'play:first', { accent: true, bold: true });
                 if (latest !== first) button(cv, x + 244, y0 + 188, 230, 56, 'Latest: E' + (latest.label || latest.n), () => playEpisode(latest), 'play:latest');
-                cv.text('in ' + (audio === 'dub' ? 'English dub' : 'Japanese with subtitles'), x + 492, y0 + 222, 18, FAINT, LIT);
+                const many = eps.length > 12;
+                if (many) button(cv, x + 488, y0 + 188, 230, 56, 'Go to episode', () => { pick = { num: '' }; changed(); }, 'show:goto');
+                cv.text('in ' + (audio === 'dub' ? 'English dub' : 'Japanese with subtitles'), x + (many ? 736 : 492), y0 + 222, 18, FAINT, LIT);
             } else if (s.loading) spinner(cv, x + 40, y0 + 216, 22);
             else cv.text(s.error || 'No episodes yet', x, y0 + 222, 20, WARN, LIT);
             const playing = play.ep && play.show && play.show.id === s.id ? play.ep.id : null;
@@ -643,6 +649,9 @@ mgu.run({
                 if (ey + RH < TOP || ey > H) return;
                 const on = e.id === playing;
                 cv.roundRect(ex, ey, RW, RH, 12, on ? PANEL2 : PANEL);
+                if (marked && marked.id === e.id) {
+                    if (now() < marked.until) { cv.strokeRoundRect(ex, ey, RW, RH, 12, 3, PINK); dirty = true; } else marked = null;
+                }
                 if (on) cv.roundRect(ex, ey + 12, 5, RH - 24, 3, PINK);
                 const num = String(e.label || e.n);
                 cv.text(num, ex + 20, ey + 36, 22, on ? PINK : VIOLET, BOLD);
@@ -654,6 +663,44 @@ mgu.run({
                 if (cv.own) cv.target(ex, ey, RW, RH, () => playEpisode(e), 'ep:' + e.id, 12);
             });
             cv.noclip();
+            if (pick) drawPick(cv, eps);
+        }
+
+        // Go to episode: a number pad over the show; the episode with that number, to play or to show in the list
+        const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'];
+        function drawPick(cv, eps) {
+            const x = X0, y = TOP + 4, w = W - X0 - 40, h = H - TOP - 20;
+            cv.fillRect(X0 - 8, TOP - 24, W - X0, 28, BG);      // the list's top row, under the header, covered too
+            cv.roundRect(x, y, w, h, 16, PANEL);
+            const num = pick.num, i = num ? eps.findIndex((e) => String(e.label || e.n) === num) : -1, e = i >= 0 ? eps[i] : null;
+            cv.text('Go to episode', x + 32, y + 46, 22, DIM, LIT);
+            cv.roundRect(x + 32, y + 64, 300, 70, 14, PANEL2);
+            cv.text(num || 'Number', x + 52, y + 112, 36, num ? TXT : FAINT, num ? BOLD : LIT);
+            if ((now() % 1000) < 500) cv.fillRect(x + 56 + (num ? cv.textWidth(num, 36, BOLD) : 0), y + 78, 2, 42, PINK);
+            dirty = true;   // the caret blinks
+            const last = eps[eps.length - 1], range = 'Episodes ' + (eps[0].label || eps[0].n) + ' to ' + (last.label || last.n);
+            const line = e ? (e.title && !/^Episode\s+[0-9.]+$/i.test(e.title) ? e.title : 'Episode ' + num) + (e.date ? '   ' + e.date : '')
+                : num ? 'No episode ' + num + '. ' + range : range;
+            cv.text(fit(cv, line, 20, w - 540), x + 32, y + 172, 20, e || !num ? TXT : WARN, LIT);
+            const go = (fn) => () => { if (!e) return; pick = null; fn(); changed(); };
+            button(cv, x + 32, y + 200, 200, 56, e ? 'Play E' + num : 'Play', go(() => playEpisode(e)), 'pick:play', { accent: !!e, dim: !e, bold: true });
+            button(cv, x + 246, y + 200, 200, 56, 'Show in list', go(() => {
+                sc('show:' + show.id).to = Math.max(0, 300 + Math.floor(i / RCOLS) * RPY - 120);
+                marked = { id: e.id, until: now() + 4000 };
+            }), 'pick:show', { dim: !e });
+            button(cv, x + 32, y + h - 74, 140, 52, 'Close', () => { pick = null; changed(); }, 'pick:close');
+            const KW = 104, KH = 62, KP = 116, kx = x + w - 3 * KP - 20;
+            PAD.forEach((k, n) => {
+                const bx = kx + (n % 3) * KP, by = y + 24 + Math.floor(n / 3) * 72;
+                const press = () => {
+                    if (k === 'del') pick.num = pick.num.slice(0, -1);
+                    else if (pick.num.length < 6 && !(k === '.' && (!pick.num || pick.num.indexOf('.') >= 0))) pick.num = (pick.num === '0' ? '' : pick.num) + k;
+                    changed();
+                };
+                cv.roundRect(bx, by, KW, KH, 12, PANEL2);
+                cv.text(k === 'del' ? 'Delete' : k, bx + KW / 2, by + 40, k === 'del' ? 20 : 28, TXT, { literal: true, align: 'center' });
+                if (cv.own) cv.target(bx, by, KW, KH, press, 'pick:' + k, 12);
+            });
         }
 
         // the subtitle lines on at ms (cues may overlap: up to three), oldest first

@@ -45,7 +45,8 @@ with the rest fetched behind the play:
 
 Rail: New, Popular, A-Z, Genres, Search (and Playing, while an episode
 plays). A show's page has its poster, status, genres and description, Play
-E1, the latest episode and all episodes. The player: Back, -10 s,
+E1, the latest episode and all episodes. With more than 12, **Go to episode**
+opens a number pad: type the number, then Play it or Show in list. The player: Back, -10 s,
 Play/Pause, +10 s, Skip intro (from the player's own intro times), the next
 episode, a tap on the bar to seek, and the next episode counted down at the
 end. An episode with no sub (or dub) plays the other track and says so; one
@@ -128,7 +129,7 @@ the package is installed.
 python3 kit/tools/build.py anifats
 ```
 
-That writes `dist/anifats@0.1.6.tgz`.
+That writes `dist/anifats@0.1.7.tgz`.
 
 ## Native tools
 
